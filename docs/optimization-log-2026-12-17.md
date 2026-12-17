@@ -182,10 +182,10 @@
 - 固定合成输入 55,808 字符、240 段、128 字符/flush、436 次更新。旧策略每次把完整累积文本交给 Markdown 解析，动态期间共解析输入 12,194,048 字符；新策略解析已封存段落一次、反复解析未完成段落，共 105,751 字符。把消息落库后完整渲染的一次 55,808 字符也计入两边，合成样本的解析器输入量从 12,249,856 降至 161,559（98.68%）。这是解析器输入量的确定性计数，**不等同于 98.68% 实际耗时/浏览器性能提升**；字符串切分、React reconcile、布局和滚动成本未纳入，仍需浏览器 profile 才能报告真实性能。
 - QuickSearch 焦点陷阱排除闭合 `<details>` 中的控件；资料档案菜单打开后聚焦首项、Escape 返回触发按钮；日历色阶色块改成带图像语义的可命名元素。
 - Web TypeScript 检查、生产构建和 `git diff --check` 通过。最终构建入口 377.02 kB（gzip 115.70 kB）；此前记录为 376.86 kB（gzip 115.63 kB），构建差异约 +0.16 kB / +0.07 kB。
-- 加固服务端 feature-test 数据库夹具：红队评审先证明“库名含 test + 通用开关”仍会允许误连远端库，第二轮又发现重复斜杠、编码路径和 `PGPORT` 环境覆盖可造成目标歧义；现只允许本机、精确路径 `/becoming_me_test`、显式端口、无 query/fragment，并要求显式确认 `host:port/database` 指纹。校验出的 host/port/database 会再显式传给驱动，避免 `PGHOST` / `PGPORT` / `PGDATABASE` 改写目标。纯函数测试拒绝上述歧义及远端/错库目标；不回显连接字符串。
+- 加固服务端 feature-test 数据库夹具：红队评审先证明“库名含 test + 通用开关”仍会允许误连远端库，第二轮又发现重复斜杠、编码路径和 `PGPORT` 环境覆盖可造成目标歧义；现只允许本机、精确路径 `/becoming_me_test`、显式端口、无 query/fragment，并要求显式确认 `host:port/database` 指纹。校验出的 host/port/database 会再显式传给驱动，连接级 `search_path` 固定为 `public`，Drizzle 迁移账本明确留在 `drizzle` schema。清理前递归检查外键和分区级联依赖，若触及 `public` 以外的表就拒绝；设置或迁移失败时关闭客户端。不回显连接字符串。
 - Feature tests 的 teardown 改为安全 no-op 初值；在未授权目标的本机环境中对两组 feature tests 做预检式运行，验证它们在连接数据库前被拒绝，且不会再附带 `teardown is not a function` 次生错误。
 - Server/MCP/Web 严格无用符号检查、Server 源码/测试 TypeScript 检查、各包生产构建通过。没有连接或改写任何数据库；真实 PostgreSQL feature tests 仍未运行。本机端口转发仍可连接远端，因此必须使用可丢弃实例。
-- 日历导航、聊天恢复、流式批处理、Markdown 切块与 SSR DOM 等价、测试库安全共 22 项无数据库测试通过；SSR 渲染遍历 3 组 Markdown 样本的单 chunk、逐字符及全部双分块边界。使用纯合成资料和假模型的个人工作区端到端 smoke 通过。
+- 日历导航、聊天恢复、流式批处理、Markdown 切块与 SSR DOM 等价、测试库安全共 23 项无数据库测试通过；包括实际断言 postgres.js 在恶意 `PGHOST` / `PGPORT` / `PGDATABASE` 下仍使用已授权目标。SSR 渲染遍历 3 组 Markdown 样本的单 chunk、逐字符及全部双分块边界。使用纯合成资料和假模型的个人工作区端到端 smoke 通过。
 - 增加跨平台 `test:safe` 聚合入口和根目录 `TESTING.md`，明确区分无数据库回归测试与会 `TRUNCATE` 的 feature tests。新增 GitHub Actions workflow，仅运行安全单测、全包构建和测试源码类型检查；使用精确 `.gitignore` 例外只纳入该 workflow，不公开或变更原有被忽略的 GitHub 模板。Actions 固定到官方已验证的完整 commit SHA、禁用 checkout 持久凭据、`GITHUB_TOKEN` 仅只读；workflow YAML 本地解析通过，尚未推送，因而没有 GitHub runner 实测结果。
 - 通过 TypeScript 无用符号检查，清理 6 个确认未使用的导入/局部变量，并在 Web、Server、MCP 生产 TypeScript 配置中启用 `noUnusedLocals` 和 `noUnusedParameters`，让新死代码进入构建门禁。Web 与 Server 检查/构建通过，MCP 的同等 no-unused 检查也通过。
 - 没有访问日记、用户数据库或密钥，没有调用模型 API，没有运行会清库的服务端 feature tests。性能提升没有用浏览器墙钟基准验证。
@@ -193,8 +193,9 @@
 ### 尚存风险与下一步
 
 - 极长且从不包含空行的单段文本仍会在每次刷新重新解析当前未完成段；这符合本项目 SimpleMarkdown 的语义，但该异常输入尚未做浏览器实测。
+- 流式 Markdown 中增长中的列表/表格使用结束位置构造 React key，节点可能随每次追加被卸载重建；流式引用暂时显示为普通文字、完成持久化后才成为可点击引用。这些是独立审查发现的既有交互/更新成本，当前轮只记录，未扩大范围修改。
 - 快速检索焦点陷阱与菜单焦点行为尚无浏览器键盘自动化覆盖；应在确认本地预览可用后用合成数据检查 Tab/Shift+Tab、Escape 与窄屏。
-- 服务端 feature-test helper 会对其 `TEST_DATABASE_URL` 执行 `TRUNCATE users CASCADE`；运行 feature tests 前必须确保连接指向一次性测试数据库，不可指向日常本地资料库。访谈行锁真实 PostgreSQL 并发竞态也仍缺隔离数据库验证。
+- 服务端 feature tests 仍未连接真实 PostgreSQL，因此新增的跨 schema 级联预检需在隔离、一次性的本地测试库上进一步实测；不可把测试库 URL 指向日常资料库，本机端口转发仍可能连接远端。访谈行锁真实 PostgreSQL 并发竞态也仍缺隔离数据库验证。
 
 ## 后续候选队列（尚未实施）
 

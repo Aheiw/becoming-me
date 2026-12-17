@@ -83,12 +83,17 @@ test('passes a validated target to postgres.js so PG* variables cannot redirect 
 
   const connectionString = 'postgresql://localhost:5432/becoming_me_test'
   const target = assertSafeTestDatabaseTarget(connectionString, 'localhost:5432/becoming_me_test')
-  const client = postgres(connectionString, { ...target, max: 1 })
+  const client = postgres(connectionString, {
+    ...target,
+    max: 1,
+    connection: { search_path: 'public' },
+  })
 
   try {
     assert.deepEqual(client.options.host, ['localhost'])
     assert.deepEqual(client.options.port, [5432])
     assert.equal(client.options.database, 'becoming_me_test')
+    assert.equal(client.options.connection.search_path, 'public')
   } finally {
     await client.end({ timeout: 0 })
     for (const name of envNames) {

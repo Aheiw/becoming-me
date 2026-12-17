@@ -55,17 +55,53 @@ export async function createTestDb(): Promise<{ db: Db; teardown: () => Promise<
 
   const target = assertSafeTestDatabaseTarget(connectionString, process.env.BECOMING_ME_TEST_DB_RESET_TARGET)
 
-  const client = postgres(connectionString, { ...target, max: 1 })
+  const client = postgres(connectionString, {
+    ...target,
+    max: 1,
+    connection: { search_path: 'public' },
+  })
   const db = drizzle(client, { schema })
 
-  // Keep unqualified migration and test queries inside the disposable public schema.
-  await client.unsafe('SET search_path TO public')
+  try {
+    // Keep unqualified migration and test queries inside public, including after reconnects.
+    await client.unsafe('SET search_path TO public')
 
-  // マイグレーション実行
-  await migrate(db, { migrationsFolder: DRIZZLE_FOLDER })
+    // Drizzle stores its migration ledger in the dedicated "drizzle" schema by default.
+    await migrate(db, { migrationsFolder: DRIZZLE_FOLDER, migrationsSchema: 'drizzle' })
 
-  // テスト開始時に全データをクリア（CASCADE で外部キー制約を無視）
-  await client.unsafe('TRUNCATE TABLE public.users CASCADE')
+    // TRUNCATE ... CASCADE follows foreign keys (and partitions), including across schemas.
+    // Refuse the destructive reset if that dependency closure escapes public.
+    const externalDependencies = await client.unsafe(`
+      WITH RECURSIVE cascade_edges(parent_oid, child_oid) AS (
+        SELECT confrelid, conrelid
+        FROM pg_constraint
+        WHERE contype = 'f'
+        UNION ALL
+        SELECT inhparent, inhrelid
+        FROM pg_inherits
+      ),
+      affected_relations(oid) AS (
+        SELECT 'public.users'::regclass::oid
+        UNION
+        SELECT edges.child_oid
+        FROM affected_relations AS affected
+        JOIN cascade_edges AS edges ON edges.parent_oid = affected.oid
+      )
+      SELECT DISTINCT namespaces.nspname AS schema_name
+      FROM affected_relations
+      JOIN pg_class AS relations ON relations.oid = affected_relations.oid
+      JOIN pg_namespace AS namespaces ON namespaces.oid = relations.relnamespace
+      WHERE namespaces.nspname <> 'public'
+    `)
+    if (externalDependencies.length > 0) {
+      throw new Error('Refusing to reset public.users because CASCADE would reach a table outside public.')
+    }
+
+    await client.unsafe('TRUNCATE TABLE public.users CASCADE')
+  } catch (error) {
+    await client.end({ timeout: 0 }).catch(() => {})
+    throw error
+  }
 
   return {
     db,

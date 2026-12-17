@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import JSZip from 'jszip'
 import { exportToMarkdown } from '../export/markdown.js'
 import type { AppVariables } from '../types.js'
+import { logSafeError } from '../safeLog.js'
 
 export const exportRoute = new Hono<{ Variables: AppVariables }>()
 
@@ -10,7 +11,7 @@ exportRoute.get('/', async (c) => {
     const { files, layers } = await exportToMarkdown(c.get('db'), c.get('userId'))
     return c.json({ files, layers })
   } catch (err) {
-    console.error(err)
+    logSafeError('[export] markdown generation failed', err)
     return c.json({ error: 'Failed to export' }, 500)
   }
 })
@@ -57,7 +58,7 @@ exportRoute.get('/download', async (c) => {
       },
     })
   } catch (err) {
-    console.error('[export/download] error:', err)
+    logSafeError('[export/download] ZIP generation failed', err)
     return c.json({ error: 'Failed to generate ZIP' }, 500)
   }
 })

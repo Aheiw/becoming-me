@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { TextToSpeechClient } from '@google-cloud/text-to-speech'
+import { logSafeError } from '../safeLog.js'
 
 export const ttsRoute = new Hono()
 
@@ -43,7 +44,7 @@ ttsRoute.post('/', async (c) => {
       headers: { 'Content-Type': 'audio/mpeg' },
     })
   } catch (err) {
-    console.error('[TTS] Google Cloud TTS error:', err)
+    logSafeError('[TTS] synthesis failed', err)
     return c.json({ error: 'TTS failed' }, 500)
   }
 })

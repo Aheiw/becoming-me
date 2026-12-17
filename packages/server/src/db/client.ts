@@ -5,6 +5,7 @@ import * as schema from './schema.js'
 import type { Db } from '../types.js'
 import { fileURLToPath } from 'url'
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
+import { logSafeError } from '../safeLog.js'
 
 // PostgreSQL connection from DATABASE_URL environment variable
 const connectionString = process.env.DATABASE_URL ?? 'postgresql://becoming_me:becoming_me@localhost:5432/becoming_me'
@@ -24,7 +25,7 @@ export async function initDatabase() {
   try {
     await migrate(db, { migrationsFolder: DRIZZLE_FOLDER })
   } catch (e) {
-    console.error('[initDatabase] Migration failed:', e)
+    logSafeError('[database] migration failed', e)
     throw e
   }
 }

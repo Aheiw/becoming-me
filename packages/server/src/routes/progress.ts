@@ -7,6 +7,7 @@ import type { AppVariables } from '../types.js'
 import { getUserLanguage } from '../db/client.js'
 import { ZH_LAYER_NAMES } from '../export/zh.js'
 import { LAYER_META, type LayerMeta } from '../export/layers.js'
+import { logSafeError } from '../safeLog.js'
 
 const { structuredFacts, lifeTimeline, professionalRecords, sessionVignettes } = schema
 
@@ -75,7 +76,7 @@ progressRoute.get('/', async (c) => {
       },
     })
   } catch (err) {
-    console.error(err)
+    logSafeError('[progress] request failed', err)
     return c.json({ error: process.env.BECOMING_ME_LOCAL === '1' ? '暂时无法读取访谈进度。' : 'Failed to fetch progress' }, 500)
   }
 })

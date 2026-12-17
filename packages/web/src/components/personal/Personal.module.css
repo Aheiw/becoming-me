@@ -79,7 +79,8 @@
 .relationshipEdges button, .relationshipLabel { display: grid; gap: 3px; min-width: 0; }
 .relationshipLabel { color: var(--bm-muted); font-size: 12px; overflow-wrap: anywhere; }
 
-.journalCalendarGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(4px, 1vw, 9px); }
+.journalCalendarGrid { display: grid; gap: clamp(4px, 1vw, 9px); }
+.journalCalendarRow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(4px, 1vw, 9px); }
 .journalWeekday { text-align: center; }
 .workspace button.journalCalendarDay { min-height: 42px; padding: 5px 0; text-align: center; background: var(--journal-cell, var(--bm-subtle)); color: var(--journal-ink, var(--bm-ink)); }
 .workspace button.journalCalendarDay:not(:disabled):hover, .workspace button.journalCalendarDay[aria-pressed=true] { background: var(--journal-cell, var(--bm-subtle)); outline: 2px solid var(--bm-accent); outline-offset: 1px; }
@@ -112,3 +113,19 @@
 .profileNote > button { justify-self: start; }
 .workspace .aliasChip, .aliasPreview { border-radius: 100px; padding: 3px 10px; min-height: 26px; }
 .aliasPreview { background: var(--bm-tint); font-size: 13px; overflow-wrap: anywhere; }
+
+.bookToolbar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.bookSearch { flex: 1 1 220px; max-width: 340px; }
+.bookIntro { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--bm-muted); border-left: 3px solid var(--bm-tint); padding-left: 12px; }
+.bookEntryMilestone { border-left: 3px solid var(--bm-accent); background: color-mix(in srgb, var(--bm-tint) 30%, transparent); padding: 10px 14px; border-radius: 0 8px 8px 0; }
+.bookEntryTurning { border-left: 3px solid var(--bm-accent); background: color-mix(in srgb, var(--bm-tint) 55%, transparent); padding: 10px 14px; border-radius: 0 8px 8px 0; }
+.chipGroup { display: inline-flex; align-items: center; gap: 6px; }
+.pulseBar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px; }
+.pulseBar button { display: grid; gap: 3px; padding: 12px 14px; }
+.modalBackdrop { position: fixed; inset: 0; background: rgb(34 46 40 / 34%); display: grid; place-items: start center; padding: clamp(24px, 7vh, 72px) 16px 24px; z-index: 80; overflow: auto; }
+.modalPanel { width: min(680px, 100%); background: var(--bm-paper); border: 1px solid var(--bm-line); border-radius: 12px; box-shadow: var(--bm-shadow); padding: 18px; display: grid; gap: 14px; max-height: 82vh; overflow: auto; }
+.modalHeader { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.quickGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 8px; }
+.quickItem { display: grid; gap: 4px; padding: 10px 12px; }
+.quickItemTop { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; }
+.countPill { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--bm-subtle); color: var(--bm-muted); }

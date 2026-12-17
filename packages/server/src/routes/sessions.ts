@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { startSession, startOnboarding, endSession, skipQuestion, buildSessionSummary } from '../interview/engine.js'
 import { checkDemoRateLimit, checkAnonymousRateLimit, checkFreeUserRateLimit } from '../db/client.js'
 import type { AppVariables } from '../types.js'
+import { logSafeError } from '../safeLog.js'
 
 export const sessionsRoute = new Hono<{ Variables: AppVariables }>()
 
@@ -27,7 +28,7 @@ sessionsRoute.post('/', async (c) => {
     const { sessionId, message } = await startSession(c.get('db'), c.get('userId'), body.language)
     return c.json({ sessionId, message })
   } catch (err) {
-    console.error(err)
+    logSafeError('[sessions] start failed', err)
     return c.json({ error: 'Failed to start session' }, 500)
   }
 })
@@ -37,7 +38,7 @@ sessionsRoute.post('/onboarding', async (c) => {
     const { sessionId, message } = await startOnboarding(c.get('db'), c.get('userId'))
     return c.json({ sessionId, message })
   } catch (err) {
-    console.error(err)
+    logSafeError('[sessions] onboarding start failed', err)
     return c.json({ error: 'Failed to start onboarding' }, 500)
   }
 })
@@ -61,7 +62,7 @@ sessionsRoute.post('/:id/end', async (c) => {
         return c.json({ ok: true, summary: { facts: {}, timeline: 0, vignettes: [] } })
       }
     }
-    console.error(err)
+    logSafeError('[sessions] end failed', err)
     return c.json({ error: 'Failed to end session' }, 500)
   }
 
@@ -69,7 +70,7 @@ sessionsRoute.post('/:id/end', async (c) => {
     const summary = await buildSessionSummary(db, sessionId)
     return c.json({ ok: true, summary })
   } catch (err) {
-    console.error(err)
+    logSafeError('[sessions] summary failed', err)
     return c.json({ ok: true, summary: { facts: {}, timeline: 0, vignettes: [] } })
   }
 })
@@ -83,7 +84,7 @@ sessionsRoute.post('/:id/skip', async (c) => {
     if (err instanceof Error && err.message.includes('Session not found')) {
       return c.json({ error: err.message }, 404)
     }
-    console.error(err)
+    logSafeError('[sessions] skip failed', err)
     return c.json({ error: 'Failed to skip question' }, 500)
   }
 })

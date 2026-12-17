@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import Groq from 'groq-sdk'
+import { logSafeError } from '../safeLog.js'
 
 export const transcribeRoute = new Hono()
 
@@ -27,7 +28,7 @@ transcribeRoute.post('/', async (c) => {
     })
     return c.json({ text: result.text })
   } catch (err) {
-    console.error('Transcription error:', err)
+    logSafeError('[transcribe] request failed', err)
     return c.json({ error: 'Transcription failed' }, 500)
   }
 })

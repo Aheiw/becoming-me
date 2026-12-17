@@ -20,15 +20,37 @@ export async function localEmbeddings(input: string[], signal: AbortSignal) {
   return embeddings
 }
 
-const searchable = (doc: MemoryDoc) => [doc.title, doc.text, ...doc.evidence.slice(0, 4).map(e => [e.date, e.quote].filter(Boolean).join(' ')), doc.at.slice(0, 10)].join('\n').slice(0, 2600)
+export const searchable = (doc: MemoryDoc) => [doc.title, doc.text, ...doc.evidence.slice(0, 4).map(e => [e.date, e.quote].filter(Boolean).join(' ')), doc.at.slice(0, 10)].join('\n').slice(0, 2600)
 function tokens(s: string) {
   const words = s.toLowerCase().match(/[a-z0-9]+|[\u3400-\u9fff]+/gu) ?? []
   return new Set(words.flatMap(word => /^[a-z\d]/u.test(word) || word.length < 2 ? [word] : [...word].slice(1).map((ch, i) => word[i] + ch)))
 }
 export function keywordScore(query: string, text: string) {
-  const tokensInText = tokens(text)
+  return keywordMatcher(query)(text)
+}
+export function keywordMatcher(query: string) {
   const q = [...tokens(query)]
-  return q.length ? q.filter(token => tokensInText.has(token)).length / q.length : 0
+  return (text: string) => {
+    if (!q.length) return 0
+    const tokensInText = tokens(text)
+    return q.filter(token => tokensInText.has(token)).length / q.length
+  }
+}
+// Fast superset check for pruning diary documents before tokenizing every chunk.
+// `includes` can produce false positives inside Latin words, but cannot miss a token
+// produced by `tokens`; exact ranking still uses keywordMatcher afterwards.
+export function keywordCandidateMatcher(query: string, minimumScore: number) {
+  const q = [...tokens(query)]
+  const minimumMatches = Math.max(1, Math.ceil(q.length * minimumScore))
+  return (text: string) => {
+    if (!q.length) return false
+    const normalized = text.toLowerCase()
+    let matches = 0
+    for (const token of q) {
+      if (normalized.includes(token) && ++matches >= minimumMatches) return true
+    }
+    return false
+  }
 }
 export function cosine(a: number[], b: number[]) {
   if (a.length !== b.length) return 0
@@ -64,7 +86,8 @@ export async function memoryDocs(db: Db, userId: string, state: PersonalState): 
 
 export async function searchMemory(db: Db, userId: string, docs: MemoryDoc[], question: string, signal?: AbortSignal, scope: 'memory' | 'diary' | 'chat' = 'memory', completeIndex = false) {
   const minLexical = scope === 'memory' ? Number.EPSILON : 0.12
-  const prepared = docs.map(doc => ({ doc, text: searchable(doc) })).map(item => ({ ...item, lexical: keywordScore(question, item.text) }))
+  const scoreKeyword = keywordMatcher(question)
+  const prepared = docs.map(doc => ({ doc, text: searchable(doc) })).map(item => ({ ...item, lexical: scoreKeyword(item.text) }))
   const select = (ranked: MemoryDoc[]) => {
     const seen = new Set<string>()
     return ranked.filter(doc => {
@@ -81,7 +104,10 @@ export async function searchMemory(db: Db, userId: string, docs: MemoryDoc[], qu
     const byScope = scope === 'diary' ? like(personalVectors.documentId, '日记原文-%')
       : scope === 'chat' ? like(personalVectors.documentId, '对话原文-%')
       : and(notLike(personalVectors.documentId, '日记原文-%'), notLike(personalVectors.documentId, '对话原文-%'))
-    const cached = await db.select().from(personalVectors).where(and(eq(personalVectors.userId, userId), byScope))
+    const selectedDocuments = scope === 'diary' || scope === 'chat'
+      ? and(byScope, inArray(personalVectors.documentId, prepared.map(item => item.doc.id)))
+      : byScope
+    const cached = await db.select().from(personalVectors).where(and(eq(personalVectors.userId, userId), selectedDocuments))
     const vectors = new Map(cached.map(item => [item.documentId, item]))
     const identities = new Set(prepared.map(item => item.doc.id))
     const orphans = !completeIndex || scope !== 'memory' ? [] : [...vectors.keys()].filter(id => !identities.has(id))

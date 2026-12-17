@@ -1,5 +1,6 @@
 import { serve, type HttpBindings } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
+import { logSafeError } from './safeLog.js'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { bodyLimit } from 'hono/body-limit'
@@ -38,7 +39,7 @@ async function bootstrap() {
       // PostgreSQL: connections are managed by the pool, just exit cleanly
       process.exit(0)
     } catch (e) {
-      console.error('[shutdown] Shutdown failed:', e)
+      logSafeError('[shutdown] failed', e)
       process.exit(1)
     }
   }
@@ -144,7 +145,7 @@ async function bootstrap() {
   // Local Becoming Me has no anonymous/demo users or quotas to clean up.
   if (!local) {
     setInterval(() => {
-      void cleanupDemoData(db).catch(err => console.error('[cleanup] failed:', err))
+      void cleanupDemoData(db).catch(err => logSafeError('[cleanup] failed', err))
     }, 5 * 60 * 1000)
     console.log('[cleanup] cleanup job started (interval: 5min)')
   }
@@ -168,6 +169,6 @@ async function bootstrap() {
 }
 
 bootstrap().catch((err) => {
-  console.error('Failed to start server:', err)
+  logSafeError('[server] startup failed', err)
   process.exit(1)
 })

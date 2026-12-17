@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { compareSlices, type SliceSnapshot } from '../../../../server/src/personal/sliceCompare.js'
 import type { ComparisonSlice } from '../../../../server/src/personal/types.js'
 import { Empty, eventTime, Field, type Data, type OpenComparison } from './shared.js'
@@ -8,9 +8,10 @@ type Option = { value: string; slice: ComparisonSlice; label: string }
 
 function encode(s: ComparisonSlice) { return `${s.kind}:${s.id}` }
 
-export default function SliceCompare({ data, defaultKind, discuss, openEvent, openArticle, busy }: {
+export default function SliceCompare({ data, defaultKind, preselectA, discuss, openEvent, openArticle, busy }: {
   data: Data
   defaultKind: 'context' | 'chapter'
+  preselectA?: string
   discuss: OpenComparison
   openEvent: (id: string) => void
   openArticle?: (id: string) => void
@@ -34,6 +35,9 @@ export default function SliceCompare({ data, defaultKind, discuss, openEvent, op
   const fallbackPool = preferred.length >= 2 ? preferred : options
   const [pickA, setPickA] = useState('')
   const [pickB, setPickB] = useState('')
+  useEffect(() => {
+    if (preselectA && options.some(o => o.value === preselectA)) setPickA(preselectA)
+  }, [preselectA, options])
 
   const valueA = options.some(o => o.value === pickA) ? pickA : (fallbackPool[0]?.value ?? '')
   const valueB = options.some(o => o.value === pickB) ? pickB : (fallbackPool[1]?.value ?? fallbackPool[0]?.value ?? '')

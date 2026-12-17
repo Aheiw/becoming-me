@@ -1,17 +1,18 @@
 import { mobileClient, requirePairing } from './lib/mobileAccess.js'
-import { useState, useEffect, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Show, SignInButton, SignUpButton, UserButton } from '@clerk/react'
-import SimpleMarkdown from './components/SimpleMarkdown.js'
-import Chat from './components/Chat.js'
-import Onboarding from './components/Onboarding.js'
-import ContextDashboard from './components/ContextDashboard.js'
-import PersonalWorkspace, { tabs } from './components/personal/PersonalWorkspace.js'
+import PersonalWorkspace, { tabs, type WorkspaceCounts } from './components/personal/PersonalWorkspace.js'
 import type { Tab } from './components/personal/shared.js'
 
 import { localProfile as local } from './lib/localProfile.js'
 import { clearLegacyChatCache, maintenanceNotice, recordsChangeKey } from './lib/localMaintenance.js'
 import styles from './App.module.css'
+
+const SimpleMarkdown = lazy(() => import('./components/SimpleMarkdown.js'))
+const Chat = lazy(() => import('./components/Chat.js'))
+const Onboarding = lazy(() => import('./components/Onboarding.js'))
+const ContextDashboard = lazy(() => import('./components/ContextDashboard.js'))
 
 type View = 'personal' | 'onboarding' | 'chat' | 'export' | 'dashboard'
 
@@ -67,14 +68,14 @@ const EXPORT_ORDER: ExportItemDef[] = [
 export default function App() {
   const { t, i18n } = useTranslation()
   const [view, setView] = useState<View>(local ? 'personal' : 'chat')
-  const [inboxCount, setInboxCount] = useState(0)
+  const [inboxCount, setInboxCount] = useState(0); const [counts, setCounts] = useState<WorkspaceCounts>({}); const [searchOpen, setSearchOpen] = useState(false)
   const [tab, setTab] = useState<Tab>(() => local && maintenanceNotice() ? 'settings' : 'overview')
   const [archiveOpen, setArchiveOpen] = useState(false)
   const archiveRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!archiveOpen) return
     const onPointer = (e: MouseEvent) => { if (!archiveRef.current?.contains(e.target as Node)) setArchiveOpen(false) }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setArchiveOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setArchiveOpen(false); return } if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const items = Array.from(archiveRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []); if (!items.length) return; e.preventDefault(); const idx = items.indexOf(document.activeElement as HTMLButtonElement); items[e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length]?.focus() }
     window.addEventListener('mousedown', onPointer)
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('mousedown', onPointer); window.removeEventListener('keydown', onKey) }
@@ -200,13 +201,13 @@ export default function App() {
               const archives = tabs.filter(t => t.group === 'archive')
               const activeArchive = view === 'personal' ? archives.find(t => t.id === tab) : undefined
               return <div ref={archiveRef} className={styles.navGroup}>
-                <button type="button" className={styles.navBtn} aria-expanded={archiveOpen} aria-current={activeArchive ? 'true' : undefined} onClick={() => setArchiveOpen(v => !v)}>{activeArchive ? `资料档案 · ${activeArchive.title}` : '资料档案'} ▾</button>
+                <button type="button" className={styles.navBtn} aria-expanded={archiveOpen} aria-haspopup="menu" aria-current={activeArchive ? 'true' : undefined} onClick={() => setArchiveOpen(v => !v)}>{activeArchive ? `资料档案 · ${activeArchive.title}` : '资料档案'} ▾</button>
                 {archiveOpen && <div className={styles.navDropdown} role="menu">
-                  {archives.map(({ id, title }) => <button type="button" role="menuitem" key={id} className={styles.navBtn} aria-current={view === 'personal' && tab === id ? 'page' : undefined} onClick={() => { setArchiveOpen(false); openPersonal(id) }}>{title}</button>)}
+                  {archives.map(({ id, title, hint }) => <button type="button" role="menuitem" key={id} className={`${styles.navBtn} ${styles.navMenuItem}`} aria-current={view === 'personal' && tab === id ? 'page' : undefined} onClick={() => { setArchiveOpen(false); openPersonal(id) }}><span className={styles.navMenuHead}><span>{title}</span>{typeof counts[id] === 'number' && (counts[id] ?? 0) > 0 && <span className={styles.navCount}>{counts[id]}</span>}</span><small className={styles.navMenuHint}>{hint}</small></button>)}
                 </div>}
               </div>
             })()}
-            {tabs.filter(t => t.group === 'system').map(({ id, title }) => <button type="button" key={id} className={styles.navBtn} aria-current={view === 'personal' && tab === id ? 'page' : undefined} onClick={() => { setArchiveOpen(false); openPersonal(id) }}>{title}</button>)}
+            <button type="button" className={styles.navBtn} onClick={() => { setArchiveOpen(false); setView('personal'); setSearchOpen(true) }} title="快速跳转与全局检索 (Ctrl+K)">查找</button>{tabs.filter(t => t.group === 'system').map(({ id, title }) => <button type="button" key={id} className={styles.navBtn} aria-current={view === 'personal' && tab === id ? 'page' : undefined} onClick={() => { setArchiveOpen(false); openPersonal(id) }}>{title}</button>)}
             {view === 'dashboard' && <button type="button" className={styles.navBtn} onClick={handleExport}>原版导出</button>}
           </> : <>
           <button
@@ -266,10 +267,10 @@ export default function App() {
       </header>
 
       <main className={styles.main}>
-        {local && <PersonalWorkspace tab={tab} setTab={setTab} onInboxCount={setInboxCount} active={view === 'personal'} legacy={() => setView('dashboard')} />}
-        {view === 'onboarding' && <Onboarding onComplete={() => { setOnboardingDone(true); setView('chat') }} />}
-        {view === 'chat' && <Chat local={local} onAddDiaries={openDiary} />}
-        {view === 'dashboard' && <ContextDashboard onStartInterview={openInterview} onAddDiaries={local ? openDiary : undefined} />}
+        {local && <PersonalWorkspace tab={tab} setTab={setTab} onInboxCount={setInboxCount} onCounts={setCounts} searchOpen={searchOpen} setSearchOpen={setSearchOpen} active={view === 'personal'} legacy={() => setView('dashboard')} />}
+        {view === 'onboarding' && <Suspense fallback={<p role="status">{t('dashboard.loading')}</p>}><Onboarding onComplete={() => { setOnboardingDone(true); setView('chat') }} /></Suspense>}
+        {view === 'chat' && <Suspense fallback={<p role="status">{t('dashboard.loading')}</p>}><Chat local={local} onAddDiaries={openDiary} /></Suspense>}
+        {view === 'dashboard' && <Suspense fallback={<p role="status">{t('dashboard.loading')}</p>}><ContextDashboard onStartInterview={openInterview} onAddDiaries={local ? openDiary : undefined} /></Suspense>}
         {view === 'export' && !exportFiles && <div className={styles.exportContainer}><p role={exportError ? 'alert' : 'status'}>{exportError || t('dashboard.loading')}</p>{exportError && <button className={styles.downloadBtn} onClick={handleExport}>{t('dashboard.retry', { defaultValue: 'Retry' })}</button>}</div>}
         {view === 'export' && exportFiles && (
           <div className={styles.exportContainer}>
@@ -301,8 +302,8 @@ export default function App() {
                         </button>
                       </div>
                       <div className={styles.exportContent}>
-                    <SimpleMarkdown>{exportFiles[item.key]}</SimpleMarkdown>
-                  </div>
+                        <Suspense fallback={<p role="status">{t('dashboard.loading')}</p>}><SimpleMarkdown>{exportFiles[item.key]}</SimpleMarkdown></Suspense>
+                      </div>
                     </div>
                   )
                 }

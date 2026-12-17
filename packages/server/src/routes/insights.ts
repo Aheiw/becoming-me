@@ -4,6 +4,7 @@ import { getUserLanguage } from '../db/client.js'
 import { generateInsights } from '../llm/provider.js'
 import * as schema from '../db/schema.js'
 import type { AppVariables } from '../types.js'
+import { logSafeError } from '../safeLog.js'
 
 const { structuredFacts, lifeTimeline } = schema
 
@@ -35,7 +36,7 @@ insightsRoute.get('/', async (c) => {
     const comment = await generateInsights(facts, timeline, language)
     return c.json({ comment })
   } catch (err) {
-    console.error(err)
+    logSafeError('[insights] request failed', err)
     return c.json({ error: 'Failed to generate insights' }, 500)
   }
 })

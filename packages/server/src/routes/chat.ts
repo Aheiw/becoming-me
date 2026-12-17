@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { processMessage } from '../interview/engine.js'
 import { ModelStructuredOutputError } from '../llm/provider.js'
 import type { AppVariables } from '../types.js'
+import { logSafeError } from '../safeLog.js'
 
 export const chatRoute = new Hono<{ Variables: AppVariables }>()
 const pendingSessions = new Set<string>()
@@ -23,7 +24,7 @@ chatRoute.post('/', async (c) => {
     )
     return c.json({ response, shouldEnd, remainingTurns, ...(summary && { summary }) })
   } catch (err) {
-    if (!local) console.error('[chat] error:', err)
+    if (!local) logSafeError('[chat] request failed', err)
     if (local && APICallError.isInstance(err) && (err.statusCode === 413 ||
       (err.data as { error?: { code?: string } } | undefined)?.error?.code === 'context_length_exceeded' ||
       /context_length_exceeded|maximum context length|context window|input is too long/i.test(err.message))) {

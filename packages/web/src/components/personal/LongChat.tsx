@@ -5,6 +5,7 @@ import { api, body, day, Empty, EvidenceList, Page, stamp, type Data, type Evide
 import { ProposalCard } from './Inbox.js'
 import { DreamForm } from './Dreams.js'
 import { ExperimentForm, ExperimentList } from './Experiments.js'
+import StreamingAssistant, { type StreamingAssistantHandle } from './StreamingAssistant.js'
 import styles from './Personal.module.css'
 
 type ChatMode = 'chat' | 'event' | 'dream'
@@ -100,6 +101,9 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
   const [showExpForm, setShowExpForm] = useState(false)
   useEffect(() => { if (draftPrompt?.text) setInput(draftPrompt.text) }, [draftPrompt?.key])
   const bottom = useRef<HTMLDivElement>(null)
+  const streaming = useRef<StreamingAssistantHandle>(null)
+  const streamingText = useRef('')
+  const [liveTurn, setLiveTurn] = useState<{ id: string; dream: boolean } | null>(null)
   const pendingRef = useRef(false)
   const current = useRef('')
   const request = useRef<AbortController | null>(null)
@@ -144,17 +148,29 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
     const id = crypto.randomUUID(), assistant = `${id}-answer`, at = new Date().toISOString()
     const controller = new AbortController()
     current.current = id; request.current = controller; pendingRef.current = true; setPending(true); setInput(''); setError(''); setProgress('正在准备回复…')
-    setMessages(old => [...old, { id, role: 'user', content: message, createdAt: at, evidence: [], dream: mode === 'dream' }, { id: assistant, role: 'assistant', content: '', createdAt: at, evidence: [], dream: mode === 'dream' }])
+    streamingText.current = ''
+    setMessages(old => [...old, { id, role: 'user', content: message, createdAt: at, evidence: [], dream: mode === 'dream' }])
+    setLiveTurn({ id: assistant, dream: mode === 'dream' })
     let saved = false
     let savedAssistantId = assistant
+    let replyStarted = false
     function handle(event: Update) {
-      if (event.type === 'delta' && current.current === id) setProgress('正在回复…')
-      if (event.type === 'delta') setMessages(old => old.map(m => m.id === assistant ? { ...m, content: m.content + event.text } : m))
+      if (event.type === 'delta' && current.current === id) {
+        if (!replyStarted) {
+          replyStarted = true
+          setProgress('正在回复…')
+        }
+        streamingText.current += event.text
+        streaming.current?.append(event.text)
+      }
       if (event.type === 'progress' && current.current === id) setProgress(event.phase === 'diary' ? '正在本地查找日记原文…' : event.phase === 'chat-history' ? '正在本地查找长期对话原话…' : event.phase === 'memory' ? '正在查找相关事件和百科…' : '正在准备回复…')
       if (event.type === 'saved') {
         saved = true
         savedAssistantId = event.id
-        setMessages(old => old.map(m => m.id === assistant ? { ...m, id: event.id, evidence: event.evidence, dream: event.dream, dreamDraft: event.dreamDraft } : m.id === id ? { ...m, id: event.userId, dream: event.dream } : m))
+        const content = streaming.current?.snapshot() ?? streamingText.current
+        setMessages(old => [...old.map(m => m.id === id ? { ...m, id: event.userId, dream: event.dream } : m),
+          { id: event.id, role: 'assistant', content, createdAt: at, evidence: event.evidence, dream: event.dream, dreamDraft: event.dreamDraft }])
+        setLiveTurn(null)
         if (current.current === id) { setProgress(event.dream ? '' : '回复已保存，正在整理画像与归档建议…') }
       }
       if (event.type === 'done') {
@@ -186,7 +202,7 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
         if (current.current === id) setProgress(previous => previous === '回复已保存，正在整理画像与归档建议…' ? '' : previous)
       } finally { await reader.cancel().catch(() => {}) }
     } catch (err) {
-      if (!saved) { setMessages(old => old.filter(m => m.id !== id && m.id !== assistant)); setInput(value => value || message) }
+      if (!saved) { setMessages(old => old.filter(m => m.id !== id)); setLiveTurn(null); setInput(value => value || message) }
       if (current.current === id && !controller.signal.aborted) { setProgress(''); setError((err as Error).message) }
     } finally {
       if (current.current === id) { pendingRef.current = false; setPending(false); request.current = null }
@@ -267,6 +283,7 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
           {m.dreamDraft && <ChatDreamCard replyId={m.id} original={originals.get(m.dreamDraft.userId) ?? ''} work={work} />}
         </article>
       })}
+      {liveTurn && <StreamingAssistant ref={streaming} turnId={liveTurn.id} dream={liveTurn.dream} hidden={hidden} bottom={bottom} />}
       <div ref={bottom} />
     </div>
     <form onSubmit={send} className={styles.composer}>

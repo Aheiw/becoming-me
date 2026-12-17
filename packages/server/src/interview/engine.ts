@@ -10,6 +10,7 @@ import {
 } from './prompts.js'
 import { extractAndSaveFacts, buildSessionSummary } from './factExtractor.js'
 import { getInterviewSources, interviewHistoryInstruction, interviewHistoryMessage } from './history.js'
+import { logSafeError } from '../safeLog.js'
 
 export { startSession, startOnboarding, endSession, skipQuestion } from './sessionManager.js'
 export { buildSessionSummary } from './factExtractor.js'
@@ -130,7 +131,7 @@ export async function processMessage(
     try {
       await extractAndSaveFacts(db, sessionId, userId, conversationText, language)
     } catch (err) {
-      console.error('Failed to extract facts from conversation:', err)
+      logSafeError('[interview] fact extraction failed', err)
     }
 
     const summary = await buildSessionSummary(db, sessionId).catch(() => ({ facts: {}, timeline: 0, vignettes: [] as string[] }))

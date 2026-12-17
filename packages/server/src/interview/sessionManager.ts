@@ -6,6 +6,7 @@ import { transformToCoachingTone } from '../llm/provider.js'
 import { selectNextQuestion, getExistingFactsSummary } from './questionSelector.js'
 import { extractAndSaveFacts } from './factExtractor.js'
 import { MAX_QUESTIONS_PER_SESSION, ONBOARDING_OPENING } from './prompts.js'
+import { logSafeError } from '../safeLog.js'
 
 export async function startOnboarding(db: Db, userId = DEFAULT_USER_ID) {
   const language = await getUserLanguage(db, userId)
@@ -87,7 +88,7 @@ export async function endSession(db: Db, sessionId: string, userId = DEFAULT_USE
     const language = await getUserLanguage(db, userId)
     await extractAndSaveFacts(db, sessionId, userId, conversationText, language)
   } catch (err) {
-    console.error('Failed to extract facts from conversation:', err)
+    logSafeError('[interview] fact extraction failed', err)
   }
 }
 

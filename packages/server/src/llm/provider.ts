@@ -29,11 +29,8 @@ async function wrapStructuredOutputError<T>(fn: () => Promise<T>): Promise<T> {
       return await fn()
     } catch (err) {
       if (err instanceof Error && err.name === 'AI_NoObjectGeneratedError') {
-        console.warn(`[LLM] generateObject failed (attempt ${attempt}):`, JSON.stringify({
-          message: err.message,
-          cause: (err as any).cause,
-          text: (err as any).text,
-        }, null, 2))
+        // SDK errors may contain the prompt, model output, or provider response.
+        console.warn(`[LLM] generateObject failed (attempt ${attempt}; structured output unavailable)`)
         if (attempt < 2) {
           continue
         }
@@ -133,11 +130,8 @@ export async function generateInterviewResponse(
       return object
     } catch (err) {
       if (!(err instanceof Error) || err.name !== 'AI_NoObjectGeneratedError') throw err
-      if (!privateHistory) console.warn(`[LLM] generateInterviewResponse failed (attempt ${attempt}):`, JSON.stringify({
-        message: err.message,
-        cause: (err as any).cause,
-        text: (err as any).text,
-      }, null, 2))
+      // SDK errors may contain private conversation history or generated text.
+      if (!privateHistory) console.warn(`[LLM] generateInterviewResponse failed (attempt ${attempt}; structured output unavailable)`)
       const recovered = recoverFromDSML((err as any).cause?.value)
       if (recovered) {
         console.warn('[LLM] Recovered interview response from DSML output')

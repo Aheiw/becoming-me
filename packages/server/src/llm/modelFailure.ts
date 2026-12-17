@@ -1,4 +1,5 @@
 import { APICallError } from 'ai'
+import { safeErrorDetails } from '../safeLog.js'
 
 // Responses can emit an API error as a plain SSE envelope even after HTTP 200.
 function streamError(error: unknown) {
@@ -19,6 +20,15 @@ const STRUCTURED_ERROR_NAMES = new Set([
   'AI_TypeValidationError',
   'AI_NoContentGeneratedError',
 ])
+const SAFE_ZOD_CODES = new Set([
+  'custom',
+  'invalid_format',
+  'invalid_type',
+  'invalid_value',
+  'too_big',
+  'too_small',
+  'unrecognized_keys',
+])
 
 export function isStructuredOutputError(error: unknown): boolean {
   return error instanceof Error && STRUCTURED_ERROR_NAMES.has(error.name)
@@ -26,26 +36,28 @@ export function isStructuredOutputError(error: unknown): boolean {
 
 function errorFinishReason(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null || !('finishReason' in error)) return undefined
-  return typeof error.finishReason === 'string' ? error.finishReason : undefined
+  const reason = error.finishReason
+  return typeof reason === 'string' && ['stop', 'length', 'content-filter', 'tool-calls', 'error', 'other', 'unknown'].includes(reason)
+    ? reason
+    : undefined
 }
 
-function zodFailurePaths(error: unknown): string[] {
-  const paths: string[] = []
+function zodIssueCodes(error: unknown): string[] {
+  const codes: string[] = []
   const visited = new Set<unknown>()
   let cur: unknown = error
   while (cur && typeof cur === 'object' && !visited.has(cur)) {
     visited.add(cur)
     const cause = 'cause' in cur ? (cur as { cause?: unknown }).cause : undefined
     if (cause && typeof cause === 'object' && 'issues' in cause && Array.isArray((cause as { issues?: unknown[] }).issues)) {
-      for (const issue of (cause as { issues: Array<{ path?: unknown[]; code?: string }> }).issues.slice(0, 6)) {
-        const path = Array.isArray(issue.path) ? issue.path.map(String).join('.') : ''
-        paths.push(`${path || '<root>'}:${issue.code ?? 'invalid'}`)
+      for (const issue of (cause as { issues: Array<{ code?: string }> }).issues.slice(0, 6)) {
+        codes.push(issue.code && SAFE_ZOD_CODES.has(issue.code) ? issue.code : 'invalid')
       }
       break
     }
     cur = cause
   }
-  return paths
+  return codes
 }
 
 // Extract only non-sensitive metadata for local diagnostics; never log diary text or secrets.
@@ -53,20 +65,14 @@ export function safeErrorMeta(
   error: unknown,
   context: { stage: 'read' | 'merge'; transport: string; publishedItems?: number; publishedSummary?: boolean },
 ) {
-  const errName = error instanceof Error ? error.name : typeof error
-  const causeName = error instanceof Error && error.cause instanceof Error ? error.cause.name : undefined
-  const status = upstreamStatus(error)
-  const code = upstreamCode(error)
+  const details = safeErrorDetails(error)
   const finishReason = errorFinishReason(error)
-  const zodPaths = zodFailurePaths(error)
+  const issueCodes = zodIssueCodes(error)
   return {
     ...context,
-    errorName: errName,
-    ...(causeName && { causeName }),
-    ...(status !== undefined && { status }),
-    ...(code && { code }),
+    ...details,
     ...(finishReason && { finishReason }),
-    ...(zodPaths.length && { zodPaths }),
+    ...(issueCodes.length && { zodIssueCodes: issueCodes }),
   }
 }
 

@@ -1,5 +1,6 @@
 import { bigFiveThemes, otherProfileThemes, type ProfileFinding, type ProfileReport } from '../../../../server/src/personal/profileTypes.js'
-import { api, body, Empty, EvidenceList, Page, stamp, type Tab, type Work } from './shared.js'
+import { api, body, day, Empty, EvidenceList, Page, stamp, type Data, type Tab, type Work } from './shared.js'
+import { BookPreview } from './BookPreview.js'
 import styles from './Personal.module.css'
 
 const themes: Record<ProfileFinding['theme'], string> = {
@@ -8,11 +9,33 @@ const themes: Record<ProfileFinding['theme'], string> = {
 }
 const label = { self: '我的自述', observation: 'AI 的待验证观察', withdrawn: '已撤回' }
 
-export default function Profile({ report, go, work, busy }: { report: ProfileReport | null; go: (tab: Tab, id?: string) => void; work: Work; busy: boolean }) {
+export default function Profile({
+  report,
+  data,
+  go,
+  work,
+  busy,
+  onOpenSearch,
+}: {
+  report: ProfileReport | null
+  data?: Data
+  go: (tab: Tab, id?: string) => void
+  work: Work
+  busy: boolean
+  onOpenSearch?: () => void
+}) {
   const sorted = [...(report?.findings ?? [])].sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
   const current = sorted.filter(f => f.status !== 'withdrawn')
   const changes = sorted.filter(f => f.history?.length)
   const questions = current.filter(f => f.question.trim()).slice(0, 3)
+
+  const pendingInbox = (data?.proposals.filter(p => p.status === 'pending' && !p.originId?.startsWith('profile:')).length ?? 0)
+    + (data?.contextSuggestions.filter(s => s.status === 'pending').length ?? 0)
+  const activeExperiments = (data?.experiments ?? []).filter(e => e.status === 'active')
+  const today = day()
+  const dueExperiments = activeExperiments.filter(e => e.reviewDate && e.reviewDate <= today)
+  const activeArticles = (data?.articles.filter(a => !a.deleted).length ?? 0)
+
   const discuss = async (f: ProfileFinding) => {
     if (report && await work(() => api('/profile/discuss', body({ reportId: report.id, findingId: f.id })))) go('chat')
   }
@@ -24,9 +47,30 @@ export default function Profile({ report, go, work, busy }: { report: ProfileRep
     {f.sources.length > 0 && <div className={styles.actions}>{f.sources.map(s => <button type="button" key={`${s.kind}:${s.id}`} onClick={() => go(s.kind === 'event' ? 'events' : s.kind === 'article' ? 'articles' : 'contexts', s.id)}>{s.title}</button>)}</div>}
     <button type="button" className={styles.link} disabled={busy} onClick={() => void discuss(f)}>补充或纠正</button>
   </article>
-  return <Page kicker="成我 / 个人画像" title="关于我" hint="这是一份会随你的讲述和日记分析逐步修订的画像。你的自述和 AI 的理解分开，后者不是定论。" actions={<>
-    <button type="button" className={styles.primary} onClick={() => go('chat')}>继续聊天</button><button type="button" onClick={() => go('library')}>日记资料库</button>
+  return <Page kicker="成我 / 工作台总览" title="关于我" hint="这是一份会随你的讲述和日记分析逐步修订的画像。你的自述和 AI 的理解分开，后者不是定论。" actions={<>
+    <button type="button" className={styles.primary} onClick={() => go('chat')}>继续聊天</button>
+    <button type="button" onClick={() => go('journal')}>写日记</button>
+    {onOpenSearch && <button type="button" onClick={onOpenSearch}>快速查找</button>}
   </>}>
+    {data && <section className={styles.pulseBar} aria-label="工作台待办与档案概览">
+      <button type="button" onClick={() => go('book')}>
+        <strong>人生书</strong>
+        <small>{data.events.length} 件经历 · {data.chapters.length} 阶段</small>
+      </button>
+      <button type="button" onClick={() => go('articles')}>
+        <strong>我的百科</strong>
+        <small>{activeArticles} 条确认认识</small>
+      </button>
+      <button type="button" onClick={() => go('inbox')}>
+        <strong>收件箱{pendingInbox > 0 ? ` · ${pendingInbox} 待审` : ''}</strong>
+        <small>{pendingInbox > 0 ? '有新线索等待确认' : '已全部理清'}</small>
+      </button>
+      <button type="button" onClick={() => go(dueExperiments.length > 0 ? 'chat' : 'articles')}>
+        <strong>自我验证实验{dueExperiments.length > 0 ? ` · ${dueExperiments.length} 到期` : ''}</strong>
+        <small>{activeExperiments.length > 0 ? `${activeExperiments.length} 项进行中` : '去百科设一个'}</small>
+      </button>
+    </section>}
+    {data && <BookPreview data={data} open={id => go('book', id)} />}
     <section className={styles.card}>
       <div className={styles.bookHeading}><div><p className={styles.kicker}>目前的理解</p><h2>我在意什么，又是怎么选择的</h2></div>{report?.updatedAt && <small>更新于 {stamp(report.updatedAt)}</small>}</div>
       {!current.length ? <Empty>还没有画像材料。和平时一样聊，或分析你选择的日记；有明确自述或值得回看的依据时，这里会自动更新。</Empty> : <>

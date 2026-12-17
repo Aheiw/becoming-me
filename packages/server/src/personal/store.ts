@@ -6,7 +6,7 @@ import type { StructuredFactCategory } from '../db/schema.js'
 import type { Db } from '../types.js'
 import { citationsMatch, type DiaryAnalysisItem, type DiaryEntry } from '../llm/diarySchemas.js'
 import { applyProfileDrafts, type profileContext } from './profile.js'
-import { emptyPersonalState, type Article, type Evidence, type PersonalState, type Proposal, type Revision } from './types.js'
+import { emptyPersonalState, type Article, type Evidence, type PersonalState, type Revision } from './types.js'
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 export type Store = Db | Tx

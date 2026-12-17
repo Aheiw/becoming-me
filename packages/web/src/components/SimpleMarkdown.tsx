@@ -79,7 +79,7 @@ const MarkdownContent = memo(function MarkdownContent({ text }: { text: string }
 export function StreamingMarkdown({ blocks, pending }: { blocks: string[]; pending: string }) {
   return <div className={styles.root}>
     {blocks.map((text, index) => <MarkdownContent key={index} text={text} />)}
-    {pending && <MarkdownContent key="pending" text={pending} />}
+    {pending && <MarkdownContent key={blocks.length} text={pending} />}
   </div>
 }
 

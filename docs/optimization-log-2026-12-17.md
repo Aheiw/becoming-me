@@ -178,14 +178,16 @@
 ### 改动与验证
 
 - 长回复仍按原有 50 ms 节流更新，但已完成的空行分隔块现在只解析一次；仅当前未结束的段落持续解析。流结束后正式聊天消息仍按完整原文渲染，确保最终内容与普通 Markdown 渲染一致。
-- 加入纯合成样本回归测试：段落边界跨 stream chunk、CRLF、重复空行、长段落和 replace/reset；4 项通过。另用 Vite SSR 对同一组标题、段落、加粗、列表、表格和引用比较原渲染与流式渲染，HTML 完全一致。SSR parity 检查通过；这是服务端静态渲染验证，不是浏览器运行时测试。
-- 固定合成输入 55,808 字符、240 段、128 字符/flush、436 次更新。旧策略每次把完整累积文本交给 Markdown 解析，动态期间共解析输入 12,194,048 字符；新策略解析已封存段落一次、反复解析未完成段落，共 105,512 字符。把消息落库后完整渲染的一次 55,808 字符也计入两边，合成样本的解析器输入量从 12,249,856 降至 161,320（98.68%）。这是解析器输入量的确定性计数，**不等同于 98.68% 实际耗时/浏览器性能提升**；字符串切分、React reconcile、布局和滚动成本未纳入，仍需浏览器 profile 才能报告真实性能。
+- 加入纯合成样本回归测试：段落边界跨 stream chunk、CRLF、重复空行、长段落、replace/reset 和段首缩进；5 项通过。独立只读红队评审发现原切块表达式会吞掉下一段缩进，使其随网络 chunk 边界而改变语义；已修正为仅移除空行本身、保留后续行缩进，并新增多种 chunk 划分回归用例。Vite SSR 对标题、段落、加粗、列表、表格、引用和缩进段落比较原渲染与流式渲染，HTML 完全一致；第二位只读评审又对缩进、CRLF、随机文本与 reset 做了 5,144 次合成分块对照，未发现差异。以上是服务端渲染标记测试，不是浏览器视觉或读屏测试。
+- 固定合成输入 55,808 字符、240 段、128 字符/flush、436 次更新。旧策略每次把完整累积文本交给 Markdown 解析，动态期间共解析输入 12,194,048 字符；新策略解析已封存段落一次、反复解析未完成段落，共 105,751 字符。把消息落库后完整渲染的一次 55,808 字符也计入两边，合成样本的解析器输入量从 12,249,856 降至 161,559（98.68%）。这是解析器输入量的确定性计数，**不等同于 98.68% 实际耗时/浏览器性能提升**；字符串切分、React reconcile、布局和滚动成本未纳入，仍需浏览器 profile 才能报告真实性能。
 - QuickSearch 焦点陷阱排除闭合 `<details>` 中的控件；资料档案菜单打开后聚焦首项、Escape 返回触发按钮；日历色阶色块改成带图像语义的可命名元素。
-- Web 定向流式测试 4 项、Web TypeScript 检查、生产构建和 `git diff --check` 通过。最终构建入口 376.98 kB（gzip 115.69 kB）；此前记录为 376.86 kB（gzip 115.63 kB），此次构建差异约 +0.12 kB / +0.06 kB。
-- 加固服务端 feature-test 数据库夹具：执行迁移或 `TRUNCATE` 前，必须使用 PostgreSQL URL、库名清楚包含 `_test` / `-test`，并显式设置 `BECOMING_ME_ALLOW_TEST_DB_RESET=1`；更新测试设计文档说明其会清空测试库。4 项纯函数测试验证默认库也需要显式授权、生产风格库名会被拒绝、合成测试库目标可通过、无效 URL 错误不回显连接字符串。
-- Server 源码/测试 TypeScript 检查、Server 打包通过。没有连接或改写任何数据库；真实 PostgreSQL feature tests 仍未运行。
-- 日历导航、聊天恢复、流式批处理、Markdown 切块和测试库安全共 16 项无数据库单元测试通过；使用纯合成资料和假模型的个人工作区端到端 smoke 通过。
-- 增加跨平台 `test:safe` 聚合入口和根目录 `TESTING.md`，明确区分无数据库回归测试与会 `TRUNCATE` 的 feature tests。新增 GitHub Actions workflow，仅运行安全单测、全包构建和测试源码类型检查；利用精确 `.gitignore` 例外只纳入该 workflow，不公开或变更原有被忽略的 GitHub 模板。workflow YAML 本地解析通过；尚未推送，因而没有 GitHub runner 实测结果。
+- Web TypeScript 检查、生产构建和 `git diff --check` 通过。最终构建入口 377.02 kB（gzip 115.70 kB）；此前记录为 376.86 kB（gzip 115.63 kB），构建差异约 +0.16 kB / +0.07 kB。
+- 加固服务端 feature-test 数据库夹具：红队评审先证明“库名含 test + 通用开关”仍会允许误连远端库，第二轮又发现重复斜杠、编码路径和 `PGPORT` 环境覆盖可造成目标歧义；现只允许本机、精确路径 `/becoming_me_test`、显式端口、无 query/fragment，并要求显式确认 `host:port/database` 指纹。校验出的 host/port/database 会再显式传给驱动，避免 `PGHOST` / `PGPORT` / `PGDATABASE` 改写目标。纯函数测试拒绝上述歧义及远端/错库目标；不回显连接字符串。
+- Feature tests 的 teardown 改为安全 no-op 初值；在未授权目标的本机环境中对两组 feature tests 做预检式运行，验证它们在连接数据库前被拒绝，且不会再附带 `teardown is not a function` 次生错误。
+- Server/MCP/Web 严格无用符号检查、Server 源码/测试 TypeScript 检查、各包生产构建通过。没有连接或改写任何数据库；真实 PostgreSQL feature tests 仍未运行。本机端口转发仍可连接远端，因此必须使用可丢弃实例。
+- 日历导航、聊天恢复、流式批处理、Markdown 切块与 SSR DOM 等价、测试库安全共 22 项无数据库测试通过；SSR 渲染遍历 3 组 Markdown 样本的单 chunk、逐字符及全部双分块边界。使用纯合成资料和假模型的个人工作区端到端 smoke 通过。
+- 增加跨平台 `test:safe` 聚合入口和根目录 `TESTING.md`，明确区分无数据库回归测试与会 `TRUNCATE` 的 feature tests。新增 GitHub Actions workflow，仅运行安全单测、全包构建和测试源码类型检查；使用精确 `.gitignore` 例外只纳入该 workflow，不公开或变更原有被忽略的 GitHub 模板。Actions 固定到官方已验证的完整 commit SHA、禁用 checkout 持久凭据、`GITHUB_TOKEN` 仅只读；workflow YAML 本地解析通过，尚未推送，因而没有 GitHub runner 实测结果。
+- 通过 TypeScript 无用符号检查，清理 6 个确认未使用的导入/局部变量，并在 Web、Server、MCP 生产 TypeScript 配置中启用 `noUnusedLocals` 和 `noUnusedParameters`，让新死代码进入构建门禁。Web 与 Server 检查/构建通过，MCP 的同等 no-unused 检查也通过。
 - 没有访问日记、用户数据库或密钥，没有调用模型 API，没有运行会清库的服务端 feature tests。性能提升没有用浏览器墙钟基准验证。
 
 ### 尚存风险与下一步

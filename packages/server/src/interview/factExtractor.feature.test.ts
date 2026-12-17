@@ -12,7 +12,7 @@ vi.mock('../llm/provider.js', () => ({
 
 describe('factExtractor (feature)', () => {
   let db: Db
-  let teardown: () => Promise<void>
+  let teardown: () => Promise<void> = async () => {}
   const userId = 'test-user'
   let sessionId: string
 

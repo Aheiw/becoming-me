@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "pnpm --parallel -r dev",
     "build": "pnpm -r build",
-    "test:safe": "node --import tsx --test local-runtime/calendar-navigation.test.mjs local-runtime/chat-recovery.test.mjs local-runtime/stream-batcher.test.mjs local-runtime/test-database-safety.test.mjs packages/web/tests/streamingMarkdown.test.ts",
+    "test:safe": "node --import tsx --test local-runtime/calendar-navigation.test.mjs local-runtime/chat-recovery.test.mjs local-runtime/stream-batcher.test.mjs local-runtime/streaming-markdown-render.test.mjs local-runtime/test-database-safety.test.mjs packages/web/tests/streamingMarkdown.test.ts",
     "audit": "pnpm audit --audit-level=moderate",
     "simulate": "tsx scripts/simulate-interview.ts",
     "simulate:reset": "tsx scripts/simulate-interview.ts --reset-only",

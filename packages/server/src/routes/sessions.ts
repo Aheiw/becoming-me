@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 
 import { startSession, startOnboarding, endSession, skipQuestion, buildSessionSummary } from '../interview/engine.js'
-import { checkDemoRateLimit, checkAnonymousRateLimit, checkFreeUserRateLimit } from '../db/client.js'
+import { checkAnonymousRateLimit, checkFreeUserRateLimit } from '../db/client.js'
 import type { AppVariables } from '../types.js'
 import { logSafeError } from '../safeLog.js'
 

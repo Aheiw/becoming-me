@@ -5,13 +5,13 @@ import { appendStreamingMarkdown, resetStreamingMarkdown } from '../src/componen
 test('keeps an unfinished markdown block mutable until a blank-line boundary arrives', () => {
   const first = resetStreamingMarkdown('# Heading\n\nFirst paragraph')
   assert.deepEqual(first, {
-    blocks: ['# Heading'],
+    blocks: ['# Heading\n'],
     pending: 'First paragraph',
   })
 
   const second = appendStreamingMarkdown(first, '\n\n- one\n- two')
   assert.deepEqual(second, {
-    blocks: ['# Heading', 'First paragraph'],
+    blocks: ['# Heading\n', 'First paragraph\n'],
     pending: '- one\n- two',
   })
 })
@@ -21,7 +21,7 @@ test('supports boundaries split across stream chunks and CRLF input', () => {
   assert.deepEqual(first, { blocks: [], pending: 'First\r\n' })
 
   const second = appendStreamingMarkdown(first, '\r\nSecond')
-  assert.deepEqual(second, { blocks: ['First'], pending: 'Second' })
+  assert.deepEqual(second, { blocks: ['First\r\n'], pending: 'Second' })
 })
 
 test('a long paragraph stays pending and reset rebuilds the state', () => {
@@ -29,10 +29,27 @@ test('a long paragraph stays pending and reset rebuilds the state', () => {
   assert.deepEqual(pending, { blocks: [], pending: 'A'.repeat(1000) })
 
   const reset = resetStreamingMarkdown('Replacement\n\nTail')
-  assert.deepEqual(reset, { blocks: ['Replacement'], pending: 'Tail' })
+  assert.deepEqual(reset, { blocks: ['Replacement\n'], pending: 'Tail' })
 })
 
 test('ignores empty blocks while retaining text after repeated blank lines', () => {
   const state = resetStreamingMarkdown('First\n\n\nSecond\n\n')
-  assert.deepEqual(state, { blocks: ['First', 'Second'], pending: '' })
+  assert.deepEqual(state, { blocks: ['First\n', 'Second\n'], pending: '' })
+})
+
+test('preserves indentation in the next paragraph across blank-line boundaries', () => {
+  const text = 'intro\n\n  - literal-indented text'
+  const expected = {
+    blocks: ['intro\n'],
+    pending: '  - literal-indented text',
+  }
+  assert.deepEqual(resetStreamingMarkdown(text), expected)
+  assert.deepEqual(appendStreamingMarkdown(
+    resetStreamingMarkdown('intro\n'),
+    '\n  - literal-indented text',
+  ), expected)
+  assert.deepEqual(appendStreamingMarkdown(
+    resetStreamingMarkdown('intro\n\n  '),
+    '- literal-indented text',
+  ), expected)
 })

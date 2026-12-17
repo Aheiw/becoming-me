@@ -8,7 +8,10 @@ import type { Db } from '../../types.js'
 // src/test/helpers/ → ../../.. → packages/server/drizzle
 const DRIZZLE_FOLDER = fileURLToPath(new URL('../../../drizzle', import.meta.url))
 
-export function assertSafeTestDatabaseTarget(connectionString: string, allowReset: string | undefined): void {
+export function assertSafeTestDatabaseTarget(
+  connectionString: string,
+  authorizedTarget: string | undefined,
+): { hostname: string; port: number; database: 'becoming_me_test' } {
   let target: URL
   try {
     target = new URL(connectionString)
@@ -20,32 +23,49 @@ export function assertSafeTestDatabaseTarget(connectionString: string, allowRese
     throw new Error('TEST_DATABASE_URL must use the PostgreSQL protocol.')
   }
 
-  const databaseName = decodeURIComponent(target.pathname.replace(/^\/+/u, ''))
-  if (!/(?:^|[_-])test(?:$|[_-])/iu.test(databaseName)) {
-    throw new Error('Refusing to reset a database whose name is not clearly marked as a test database.')
+  if (target.search || target.hash) {
+    throw new Error('TEST_DATABASE_URL must not contain query parameters or fragments.')
   }
-  if (allowReset !== '1') {
-    throw new Error('Refusing to clear the test database without BECOMING_ME_ALLOW_TEST_DB_RESET=1.')
+
+  const hostname = target.hostname.toLowerCase()
+  if (!['localhost', '127.0.0.1'].includes(hostname)) {
+    throw new Error('Destructive feature tests are restricted to a local PostgreSQL server.')
   }
+
+  if (target.pathname !== '/becoming_me_test') {
+    throw new Error('Destructive feature tests require the exact disposable database name "becoming_me_test".')
+  }
+
+  if (!target.port) {
+    throw new Error('TEST_DATABASE_URL must specify the PostgreSQL port explicitly.')
+  }
+
+  const port = Number(target.port)
+  const fingerprint = `${hostname}:${port}/becoming_me_test`
+  if (authorizedTarget !== fingerprint) {
+    throw new Error(`Refusing to clear the test database without BECOMING_ME_TEST_DB_RESET_TARGET=${fingerprint}.`)
+  }
+  return { hostname, port, database: 'becoming_me_test' }
 }
 
-// テスト用PostgreSQL接続（環境変数 TEST_DATABASE_URL または Docker上のデフォルト）
+// Disposable local test DB only; the target is validated before any connection or migration.
 export async function createTestDb(): Promise<{ db: Db; teardown: () => Promise<void> }> {
   const connectionString = process.env.TEST_DATABASE_URL
     ?? 'postgresql://becoming_me:becoming_me@localhost:5432/becoming_me_test'
 
-  assertSafeTestDatabaseTarget(connectionString, process.env.BECOMING_ME_ALLOW_TEST_DB_RESET)
+  const target = assertSafeTestDatabaseTarget(connectionString, process.env.BECOMING_ME_TEST_DB_RESET_TARGET)
 
-  const client = postgres(connectionString, { max: 1 })
+  const client = postgres(connectionString, { ...target, max: 1 })
   const db = drizzle(client, { schema })
+
+  // Keep unqualified migration and test queries inside the disposable public schema.
+  await client.unsafe('SET search_path TO public')
 
   // マイグレーション実行
   await migrate(db, { migrationsFolder: DRIZZLE_FOLDER })
 
   // テスト開始時に全データをクリア（CASCADE で外部キー制約を無視）
-  await client.unsafe(`
-    TRUNCATE TABLE users CASCADE
-  `)
+  await client.unsafe('TRUNCATE TABLE public.users CASCADE')
 
   return {
     db,

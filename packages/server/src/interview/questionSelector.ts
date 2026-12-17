@@ -75,7 +75,6 @@ export async function selectNextQuestion(db: Db, userId: string, language: strin
 
   // Filter out questions from recently skipped categories
   if (skippedCategories.size > 0) {
-    const beforeFilter = candidates.length
     candidates = candidates.filter(q => !skippedCategories.has(q.category))
     // If filtering removed all candidates, fall back to the original list
     if (candidates.length === 0) {

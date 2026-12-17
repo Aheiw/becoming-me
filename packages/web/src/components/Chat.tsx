@@ -18,7 +18,7 @@ export default function Chat({ local = false, onAddDiaries }: { local?: boolean;
     loading, ended, voiceMode, setVoiceMode,
     modelError, rateLimitHit, remainingTurns, sessionSummary,
     bottomRef, lastCoachMessage,
-    sendMessage, endSessionNow, skipQuestion, resetSession, addMessages, setEnded,
+    sendMessage, endSessionNow, skipQuestion, resetSession, addMessages,
     chatError, openSession, restoreLocal,
   } = useChat(refreshProgress, local)
   const voice = useVoiceInput((text) => setInput(text))

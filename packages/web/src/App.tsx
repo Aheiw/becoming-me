@@ -205,7 +205,7 @@ export default function App() {
               return <div ref={archiveRef} className={styles.navGroup}>
                 <button ref={archiveTriggerRef} type="button" className={styles.navBtn} aria-expanded={archiveOpen} aria-haspopup="menu" aria-current={activeArchive ? 'true' : undefined} onClick={() => setArchiveOpen(v => !v)}>{activeArchive ? `资料档案 · ${activeArchive.title}` : '资料档案'} ▾</button>
                 {archiveOpen && <div className={styles.navDropdown} role="menu">
-                  {archives.map(({ id, title, hint }) => <button type="button" role="menuitem" key={id} className={`${styles.navBtn} ${styles.navMenuItem}`} aria-current={view === 'personal' && tab === id ? 'page' : undefined} onClick={() => { setArchiveOpen(false); openPersonal(id) }}><span className={styles.navMenuHead}><span>{title}</span>{typeof counts[id] === 'number' && (counts[id] ?? 0) > 0 && <span className={styles.navCount}>{counts[id]}</span>}</span><small className={styles.navMenuHint}>{hint}</small></button>)}
+                  {archives.map(({ id, title, hint }) => <button type="button" role="menuitem" key={id} className={`${styles.navBtn} ${styles.navMenuItem}`} aria-current={view === 'personal' && tab === id ? 'page' : undefined} onClick={() => { archiveTriggerRef.current?.focus(); setArchiveOpen(false); openPersonal(id) }}><span className={styles.navMenuHead}><span>{title}</span>{typeof counts[id] === 'number' && (counts[id] ?? 0) > 0 && <span className={styles.navCount}>{counts[id]}</span>}</span><small className={styles.navMenuHint}>{hint}</small></button>)}
                 </div>}
               </div>
             })()}

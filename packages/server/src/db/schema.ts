@@ -1,5 +1,4 @@
 import { pgTable, text, integer, real, primaryKey, timestamp, boolean, jsonb } from 'drizzle-orm/pg-core'
-import { sql } from 'drizzle-orm'
 import type { DiaryAnalysisItem, DiaryEntry } from '../llm/diarySchemas.js'
 
 export const users = pgTable('users', {

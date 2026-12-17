@@ -12,7 +12,7 @@ vi.mock('../llm/provider.js', () => ({
 
 describe('sessionManager (feature)', () => {
   let db: Db
-  let teardown: () => Promise<void>
+  let teardown: () => Promise<void> = async () => {}
 
   beforeEach(async () => {
     ({ db, teardown } = await createTestDb())

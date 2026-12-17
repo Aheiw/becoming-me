@@ -1,4 +1,4 @@
-const blankLine = /(?:\r?\n[ \t]*){2,}/u
+const blankLine = /(?<=\n)[ \t]*\r?\n(?:[ \t]*\r?\n)*/u
 
 export type StreamingMarkdownState = {
   blocks: string[]

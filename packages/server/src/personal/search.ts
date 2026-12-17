@@ -121,12 +121,17 @@ export async function searchMemory(db: Db, userId: string, docs: MemoryDoc[], qu
       vectors.set(row.documentId, row)
       await db.insert(personalVectors).values(row).onConflictDoUpdate({ target: [personalVectors.userId, personalVectors.documentId], set: { signature: row.signature, embedding: row.embedding } })
     }
+    const indexedCount = items.filter(p => vectors.get(p.doc.id)?.signature === p.signature).length
     const hits = items.flatMap(p => {
       const row = vectors.get(p.doc.id)
       const semantic = row?.signature === p.signature ? cosine(queryVector, row.embedding) : 0
       return semantic >= (scope === 'memory' ? 0.44 : 0.46) || p.lexical >= minLexical ? [{ doc: p.doc, score: 0.8 * Math.max(semantic, 0) + 0.55 * p.lexical }] : []
     }).sort((a, b) => b.score - a.score).map(p => p.doc)
-    return { mode: 'hybrid' as const, hits: select(hits) }
+    return {
+      mode: 'hybrid' as const,
+      hits: select(hits),
+      semanticCoverage: { indexed: indexedCount, total: items.length, complete: indexedCount === items.length },
+    }
   } catch (error) {
     if (signal?.aborted) throw error
     return fallback()

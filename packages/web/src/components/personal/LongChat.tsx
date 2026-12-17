@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import SimpleMarkdown from '../SimpleMarkdown.js'
 import { interviewHistoryRequest, type InterviewDiaryDetails, type InterviewHistory } from '../../lib/interviewHistory.js'
 import { api, body, day, Empty, EvidenceList, Page, stamp, type Data, type Evidence, type Work } from './shared.js'
@@ -6,6 +6,7 @@ import { ProposalCard } from './Inbox.js'
 import { DreamForm } from './Dreams.js'
 import { ExperimentForm, ExperimentList } from './Experiments.js'
 import StreamingAssistant, { type StreamingAssistantHandle } from './StreamingAssistant.js'
+import { hasPersistedTurn } from './chatRecovery.js'
 import styles from './Personal.module.css'
 
 type ChatMode = 'chat' | 'event' | 'dream'
@@ -103,6 +104,10 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
   const bottom = useRef<HTMLDivElement>(null)
   const streaming = useRef<StreamingAssistantHandle>(null)
   const streamingText = useRef('')
+  const attachStreaming = useCallback((instance: StreamingAssistantHandle | null) => {
+    streaming.current = instance
+    if (instance) instance.replace(streamingText.current)
+  }, [])
   const [liveTurn, setLiveTurn] = useState<{ id: string; dream: boolean } | null>(null)
   const pendingRef = useRef(false)
   const current = useRef('')
@@ -167,7 +172,8 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
       if (event.type === 'saved') {
         saved = true
         savedAssistantId = event.id
-        const content = streaming.current?.snapshot() ?? streamingText.current
+        // The synchronous ref is authoritative; React's render batcher is only visual.
+        const content = streamingText.current
         setMessages(old => [...old.map(m => m.id === id ? { ...m, id: event.userId, dream: event.dream } : m),
           { id: event.id, role: 'assistant', content, createdAt: at, evidence: event.evidence, dream: event.dream, dreamDraft: event.dreamDraft }])
         setLiveTurn(null)
@@ -202,10 +208,39 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
         if (current.current === id) setProgress(previous => previous === '回复已保存，正在整理画像与归档建议…' ? '' : previous)
       } finally { await reader.cancel().catch(() => {}) }
     } catch (err) {
-      if (!saved) { setMessages(old => old.filter(m => m.id !== id)); setLiveTurn(null); setInput(value => value || message) }
-      if (current.current === id && !controller.signal.aborted) { setProgress(''); setError((err as Error).message) }
+      if (controller.signal.aborted) return
+      if (!saved) {
+        let historyVerified = false
+        try {
+          const history = await api<{ messages: Message[] }>('/chat')
+          historyVerified = true
+          if (hasPersistedTurn(history.messages, message, at)) {
+            saved = true
+            setMessages(history.messages)
+            setLiveTurn(null)
+            void changed()
+          }
+        } catch { /* Preserve the unknown state and ask the user to verify before retrying. */ }
+        if (!saved) {
+          setMessages(old => old.filter(m => m.id !== id))
+          setLiveTurn(null)
+          if (historyVerified) setInput(value => value || message)
+          else setInput('')
+        }
+        if (current.current === id) {
+          setProgress('')
+          setError(saved
+            ? '连接中断，但回复已保存；我已从历史恢复，避免重复写入。'
+            : historyVerified
+              ? (err as Error).message
+              : '连接中断，暂时无法确认这轮是否已保存。为避免重复记录，请刷新长期对话核对后再重试。')
+        }
+      } else if (current.current === id && !controller.signal.aborted) {
+        setProgress('')
+        setError((err as Error).message)
+      }
     } finally {
-      if (current.current === id) { pendingRef.current = false; setPending(false); request.current = null }
+      if (!controller.signal.aborted && current.current === id) { pendingRef.current = false; setPending(false); request.current = null }
     }
   }
 
@@ -283,7 +318,7 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
           {m.dreamDraft && <ChatDreamCard replyId={m.id} original={originals.get(m.dreamDraft.userId) ?? ''} work={work} />}
         </article>
       })}
-      {liveTurn && <StreamingAssistant ref={streaming} turnId={liveTurn.id} dream={liveTurn.dream} hidden={hidden} bottom={bottom} />}
+      {liveTurn && <StreamingAssistant ref={attachStreaming} turnId={liveTurn.id} dream={liveTurn.dream} hidden={hidden} bottom={bottom} />}
       <div ref={bottom} />
     </div>
     <form onSubmit={send} className={styles.composer}>

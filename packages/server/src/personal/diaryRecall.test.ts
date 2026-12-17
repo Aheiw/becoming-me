@@ -2,13 +2,35 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { interviewDiaryBatches, personalVectors } from '../db/schema.js'
 import type { Db } from '../types.js'
-import { recallDiary } from './diaryRecall.js'
-import { EMBEDDING_MODEL, searchable } from './search.js'
+import { normalizeDiaryQuery, recallDiary } from './diaryRecall.js'
+import { EMBEDDING_MODEL, searchable, searchMemory } from './search.js'
 import { hash } from './store.js'
 
 afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+})
+
+it('keeps names and short Chinese topics intact while removing only the diary-search framing', () => {
+  expect(normalizeDiaryQuery('查日记原文：王和平').topic).toBe('王和平')
+  expect(normalizeDiaryQuery('查日记原文：和平').topic).toBe('和平')
+  expect(normalizeDiaryQuery('查日记原文：中信').topic).toBe('中信')
+})
+
+it('extracts Chinese and numeric date scopes without leaving date particles as search terms', () => {
+  expect(normalizeDiaryQuery('查阅2024年4月15日的日记')).toEqual({ topic: '', dates: ['2024-04-15'] })
+  expect(normalizeDiaryQuery('查2024/4/15日记')).toEqual({ topic: '', dates: ['2024-04-15'] })
+  expect(normalizeDiaryQuery('查2024年4月的日记')).toEqual({ topic: '', dates: ['2024-04'] })
+})
+
+it('treats broad archive requests as unscoped previews rather than topic searches', () => {
+  expect(normalizeDiaryQuery('查阅所有日记')).toEqual({ topic: '', dates: [] })
+  expect(normalizeDiaryQuery('看一下全部的日记原文')).toEqual({ topic: '', dates: [] })
+})
+
+it('removes extraction instructions only for event-extraction queries', () => {
+  expect(normalizeDiaryQuery('请从日记里提取所有重要事件', true)).toEqual({ topic: '', dates: [] })
+  expect(normalizeDiaryQuery('查日记原文：重要事件').topic).toBe('重要事件')
 })
 
 it('pushes a selected diary batch filter into the database query', async () => {
@@ -178,4 +200,46 @@ it('does not lexically prune semantic-only candidates before first embedding ind
 
   expect(result.hits).toHaveLength(1)
   expect(result.hits[0].evidence[0].quote).toBe(content)
+})
+
+it('reports cold semantic-index coverage and reaches later chunks on a subsequent search', async () => {
+  vi.stubEnv('BECOMING_ME_EMBEDDINGS', '1')
+  const targetVector = Array.from({ length: 1024 }, (_, i) => i === 0 ? 1 : 0)
+  const otherVector = Array.from({ length: 1024 }, (_, i) => i === 1 ? 1 : 0)
+  const vectors = new Map<string, { userId: string; documentId: string; signature: string; embedding: number[] }>()
+  vi.stubGlobal('fetch', vi.fn(async (_input, init) => {
+    const { input } = JSON.parse(String(init?.body)) as { input: string[] }
+    const embeddings = input.map((text, index) => index === 0 || text.includes('独特目标') ? targetVector : otherVector)
+    return new Response(JSON.stringify({ embeddings }), { headers: { 'Content-Type': 'application/json' } })
+  }))
+  const db = {
+    select: () => ({
+      from: () => ({ where: async () => [...vectors.values()] }),
+    }),
+    insert: () => ({
+      values: (row: { userId: string; documentId: string; signature: string; embedding: number[] }) => ({
+        onConflictDoUpdate: async () => { vectors.set(row.documentId, row) },
+      }),
+    }),
+  } as unknown as Db
+  const docs = Array.from({ length: 10 }, (_, index) => {
+    const quote = `合成日记正文编号 ${index + 1}${index === 9 ? ' 独特目标' : ''}`
+    return {
+      id: `日记原文-synthetic-${index}-0`,
+      kind: 'diary-text' as const,
+      sourceId: `synthetic-${index}`,
+      title: '合成日记',
+      text: quote,
+      at: '2025-01-01T00:00:00.000Z',
+      evidence: [{ kind: 'diary' as const, id: 'synthetic-batch', index, date: '2025-01-01', quote }],
+    }
+  })
+
+  const first = await searchMemory(db, 'synthetic-user', docs, '青绿薄荷', undefined, 'diary')
+  expect(first.semanticCoverage).toEqual({ indexed: 8, total: 10, complete: false })
+  expect(first.hits).toHaveLength(0)
+
+  const second = await searchMemory(db, 'synthetic-user', docs, '青绿薄荷', undefined, 'diary')
+  expect(second.semanticCoverage).toEqual({ indexed: 10, total: 10, complete: true })
+  expect(second.hits.map(hit => hit.sourceId)).toContain('synthetic-9')
 })

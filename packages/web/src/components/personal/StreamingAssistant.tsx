@@ -6,7 +6,6 @@ import styles from './Personal.module.css'
 export type StreamingAssistantHandle = {
   append: (text: string) => void
   replace: (text: string) => void
-  snapshot: () => string
 }
 
 const StreamingAssistant = forwardRef<StreamingAssistantHandle, {
@@ -20,13 +19,9 @@ const StreamingAssistant = forwardRef<StreamingAssistantHandle, {
   if (!batcher.current) batcher.current = createStreamBatcher(setContent)
   useImperativeHandle(ref, () => ({
     append: part => batcher.current?.append(part),
-    replace: next => batcher.current?.replace(next),
-    snapshot: () => batcher.current?.snapshot() ?? '',
+    replace: text => batcher.current?.replace(text),
   }), [])
-  useEffect(() => {
-    batcher.current?.reset()
-    return () => batcher.current?.dispose()
-  }, [turnId])
+  useEffect(() => () => batcher.current?.dispose(), [])
   useEffect(() => {
     if (!hidden) bottom.current?.scrollIntoView({ block: 'nearest' })
   }, [content, bottom, hidden])

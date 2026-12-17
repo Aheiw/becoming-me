@@ -223,7 +223,7 @@ personalRoute.post('/chat', async c => {
         await emit({ type: 'progress', phase: 'diary' })
         const archive = await recallDiary(db, userId, query, { batchId: all || intent.all ? undefined : state.diaryFocusId, extractEvents: intent.extractEvents, signal })
         archives.push(archive)
-        return { available: archive.available, candidatesInScope: archive.scanned, excerpts: archive.hits.map(d => {
+        return { available: archive.available, candidatesInScope: archive.scanned, semanticCoverage: archive.semanticCoverage, excerpts: archive.hits.map(d => {
           const existing = [...diarySources].find(([, e]) => e.kind === d.evidence[0].kind && e.id === d.evidence[0].id && e.index === d.evidence[0].index && e.quote === d.evidence[0].quote)
           const id = existing?.[0] ?? '日记原文-' + (diarySources.size + 1)
           diarySources.set(id, d.evidence[0])
@@ -301,7 +301,7 @@ personalRoute.post('/chat', async c => {
       const correctionHistory = isolated ? [] : correctionsForModel(state, message)
       const experimentsContext = isolated ? [] : (state.experiments ?? []).slice(0, 6).map(e => ({ id: e.id, title: e.title, hypothesis: e.hypothesis, action: e.action, reviewDate: e.reviewDate, status: e.status, outcome: e.outcome, reflection: e.reflection }))
       const context = { mode, ...(explicitChat && { chatArchive: { sources: explicitChat.excerpts } }), summary: isolated ? undefined : state.summary, comparison: comparisonView, ...(offerDream && { dreamDraft: true }), ...(explicitDiary && { diaryArchive: {
-        sources: explicitDiary.excerpts, available: explicitDiary.available, extractEvents: intent.extractEvents,
+        sources: explicitDiary.excerpts, available: explicitDiary.available, extractEvents: intent.extractEvents, semanticCoverage: explicitDiary.semanticCoverage,
       } }), ...(dream && { dream: { ...dream, notes: dream.notes.slice(-1) }, dreamNotice: '这是用户本次明确选入的梦境，只做联想，不作为现实或人格证据。' }), focus: focus && proposalForModel(allowDiary && !intent.optedOut ? focus : { ...focus, evidence: focus.evidence.filter(e => e.kind !== 'diary') }), profile, profileDiscussion: Boolean(profileFocus), diaryAnalysis: diary.map(proposalForModel),
         ...(experimentsContext.length && { experiments: experimentsContext }),
         memories: matches.map(docForModel), correctionHistory }
@@ -328,7 +328,7 @@ personalRoute.post('/chat', async c => {
           execute: async ({ query, period }) => remainingLookups-- <= 0 ? { note: '本轮已达到检索上限。' } : lookupChat(query, period),
         }),
         ...(canSearchDiary && { search_diary: tool({
-          description: '查已保存的日记原文片段，用于核对原话或寻找不同阶段的经历和反例；不是全批分析。',
+          description: '查已保存的日记原文片段，用于核对原话或寻找不同阶段的经历和反例；不是全批分析。若返回 semanticCoverage.complete=false，说明只有部分片段参与语义检索，不能把未命中当成不存在；确有必要时可在相同范围再次查询，以继续按批建立索引。',
           parameters: z.object({ query: text(400), scope: z.enum(['selected', 'all']) }),
           execute: async ({ query, scope }) => remainingLookups-- <= 0 ? { note: '本轮已达到检索上限。' } : lookupDiary(query, scope === 'all'),
         }) }),
@@ -375,7 +375,7 @@ personalRoute.post('/chat', async c => {
         const articles: ArticleTarget[] = docs.filter(d => d.kind === 'article').map(d => ({ id: d.sourceId, title: d.title, category: d.articleCategory ?? 'patterns', chapter: d.articleChapter }))
         const articleIndex = [...new Map([...usedDocs.filter(d => d.kind === 'article').map(d => articles.find(a => a.id === d.sourceId)!), ...articles].map(a => [a.id, a])).values()].slice(0, 60)
         const captureContext = { ...context, articleIndex, ...(focusArticle && { revisionBase: { ...docForModel(focusArticle), text: focusArticle.text } }), ...(chatSources.size && { chatArchive: { sources: [...chatSources].map(([id, { quote, date }]) => ({ id, quote, date })) } }), memories: usedDocs.slice(0, 12).map(docForModel), ...(archive && { diaryArchive: {
-          sources: [...diarySources].map(([id, { quote, date, label }]) => ({ id, quote, date, label })), extractEvents: intent.extractEvents,
+          sources: [...diarySources].map(([id, { quote, date, label }]) => ({ id, quote, date, label })), extractEvents: intent.extractEvents, semanticCoverage: archive.semanticCoverage,
         } }), inbox: state.proposals.slice(-12).map(p => ({ kind: p.kind, title: p.title, status: p.status })) }
         const captured = await captureTurn(message, answer.slice(0, 5000), captureContext, older, state.summary, AbortSignal.timeout(75_000))
         const { count, profileChanged, profileUpdates, correctedFocus } = await changeState(db, userId, async (fresh, tx) => {
@@ -404,11 +404,15 @@ personalRoute.post('/chat', async c => {
           const count = addDrafts(fresh, captured.items, { origin: 'chat', logId, chatReplyId: assistantId, message, diarySources, chatSources, diaryOnly: Boolean(archive && intent.extractEvents), articles: (await readArticles(tx, userId, fresh)).filter(a => !a.deleted), revisionBase })
           return { count, profileChanged, profileUpdates, correctedFocus }
         })
+        const coverage = archive?.semanticCoverage
+        const coverageNotice = coverage && !coverage.complete
+          ? `本轮语义检索覆盖 ${coverage.indexed}/${coverage.total} 段日记；未索引片段仍可通过关键词命中，语义未命中不代表日记里没有。`
+          : ''
         const notice = archive ? !archives.some(item => item.available) ? '没有可查询的日记原文。可在「分析日记」选文件后先保存到资料库。'
           : !diarySources.size ? '没有找到匹配的日记原文，可以换个时间或主题再试。'
           : '本轮查阅了 ' + diarySources.size + ' 段日记原文，未发送整批。' + (intent.extractEvents ? count ? ' 已生成 ' + count + ' 条待核对的事件草稿。' : ' 本轮没有新增可核对的事件草稿。' : '') : undefined
         const unavailable = withoutTools ? '当前 API 不支持模型自主检索。仍可输入「查对话原文：关键词」或说「查日记」，由成我先找相关原文。' : ''
-        await emit({ type: 'done', count, profileChanged, ...(profileUpdates.length && { profileUpdates }), ...(correctedFocus && { correctedFocus }), notice: [notice, explicitChat && !explicitChat.excerpts.length ? '没有找到匹配的长期对话原话，可以换个关键词再试。' : '', unavailable].filter(Boolean).join(' ') || undefined })
+        await emit({ type: 'done', count, profileChanged, ...(profileUpdates.length && { profileUpdates }), ...(correctedFocus && { correctedFocus }), notice: [notice, coverageNotice, explicitChat && !explicitChat.excerpts.length ? '没有找到匹配的长期对话原话，可以换个关键词再试。' : '', unavailable].filter(Boolean).join(' ') || undefined })
       } catch { await emit({ type: 'done', warning: '回复已保存。这条消息未能完成自动整理，收件箱和画像没有更新。' }) }
     } catch {
       if (!controller.signal.aborted) await emit({ type: 'error', error: saved ? '回复已保存。' : '这次回复未完成，未写入对话。请重试。' })

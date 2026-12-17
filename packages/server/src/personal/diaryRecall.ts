@@ -1,5 +1,5 @@
-import { and, desc, eq, like } from 'drizzle-orm'
-import { diaryEntries, interviewDiaryBatches, personalVectors } from '../db/schema.js'
+import { and, desc, eq } from 'drizzle-orm'
+import { diaryEntries, interviewDiaryBatches } from '../db/schema.js'
 import type { Db } from '../types.js'
 import type { Evidence } from './types.js'
 import { hash } from './store.js'
@@ -13,17 +13,28 @@ export function diaryIntent(message: string, selected: boolean) {
   return { optedOut, lookup: !optedOut && ((mentioned && (referringToText || extractEvents)) || (selected && extractEvents)), extractEvents, all: /全部|所有|整个日记库/u.test(message) }
 }
 
+export function normalizeDiaryQuery(message: string, extractEvents = false): { topic: string; dates: string[] } {
+  const datePattern = /(?<!\d)(\d{4})(?:(?:\s*年(?:\s*(\d{1,2})(?:\s*月(?:\s*(\d{1,2})\s*日?)?)?)?)|(?:\s*[-/.]\s*(\d{1,2})(?:\s*[-/.]\s*(\d{1,2}))?))?(?!\d)/gu
+  const dates = [...message.matchAll(datePattern)]
+    .map(([, year, chineseMonth, chineseDay, numericMonth, numericDay]) =>
+      [year, (chineseMonth ?? numericMonth)?.padStart(2, '0'), (chineseDay ?? numericDay)?.padStart(2, '0')].filter(Boolean).join('-'))
+  const topic = message
+    .replace(datePattern, ' ')
+    .replace(/^\s*(?:(?:请|帮我|我想(?:要)?|能否|能不能)\s*)?(?:(?:查(?:阅|找|询|看)?|读|翻(?:阅)?|检索|搜(?:索)?|看(?:看|一下)?)\s*(?:一下)?\s*)?(?:关于\s*)?(?:(?:全部|所有|整个|以前的|之前的|过去的)\s*)?(?:我的?\s*)?(?:的\s*)?(?:从\s*)?(?:日记(?:库|原文)?|手记|日志)(?:里|中|内|原文)?\s*[：:，,]?\s*/u, '')
+    .replace(/^\s*(?:关于|我在|我对|我怎么|哪些|有什么|是什么)\s*/u, '')
+    .replace(/\s*(?:(?:请)?(?:帮我)?(?:整理|提取|归档|记录|列出|找出|收集|总结|捋一捋)(?:一下)?|谢谢|麻烦了)\s*$/u, '')
+    .trim()
+  const specific = extractEvents
+    ? topic.replace(/提取|记录|整理|事件|经历|转折|重要|值得|主要|汇总|归档|列出|找出|写入|全部|所有|整个/g, ' ').trim()
+    : topic
+  return { topic: specific, dates }
+}
+
 export async function recallDiary(db: Db, userId: string, message: string, opts: { batchId?: string; extractEvents: boolean; signal: AbortSignal }) {
-  const dates = [...message.matchAll(/(?<!\d)(\d{4})(?:\s*(?:年|-|\/|\.)\s*(\d{1,2})(?:\s*(?:月|-|\/|\.)\s*(\d{1,2}))?)?(?!\d)/g)]
-    .map(([, year, month, day]) => [year, month?.padStart(2, '0'), day?.padStart(2, '0')].filter(Boolean).join('-'))
-  const topic = message.replace(/(?<!\d)\d{4}(?:\s*(?:年|-|\/|\.)\s*\d{1,2}(?:\s*(?:月|-|\/|\.)\s*\d{1,2})?)?[年月日]?/g, ' ')
-    .replace(/查(?:阅|找|询)?|读|翻(?:翻|阅)?|检索|搜(?:索)?|看(?:看|一下)?|以前|之前|过去|已保存|已上传|全部|所有|整个|日记(?:库|原文)?|手记|日志|diar(?:y|ies)|原话|我的|我在|我对|我怎么|怎么|帮我|请|里面|里边|这批|从|关于|哪些|什么|说过|写过|提过|当时|记了|有没有|出来|一下子|一下|的|了|里|吗|把|和|中/giu, ' ').trim()
-  const specific = opts.extractEvents ? topic.replace(/提取|记录|整理|事件|经历|转折|重要|值得|主要|汇总|归档|列出|找出|写入/g, ' ').trim() : topic
+  const { topic: specific, dates } = normalizeDiaryQuery(message, opts.extractEvents)
   const hasTopic = /[\p{L}\p{N}]/u.test(specific)
-  const embeddingsEnabled = process.env.BECOMING_ME_EMBEDDINGS !== '0'
   const couldMatch = keywordCandidateMatcher(specific, 0.12)
-  const shouldReadVectorIds = hasTopic && embeddingsEnabled
-  const [batches, saved, vectorRows] = await Promise.all([
+  const [batches, saved] = await Promise.all([
     db.select({ id: interviewDiaryBatches.id, entries: interviewDiaryBatches.entries, createdAt: interviewDiaryBatches.createdAt })
       .from(interviewDiaryBatches)
       .where(opts.batchId
@@ -31,11 +42,6 @@ export async function recallDiary(db: Db, userId: string, message: string, opts:
         : eq(interviewDiaryBatches.userId, userId))
       .orderBy(desc(interviewDiaryBatches.createdAt)),
     opts.batchId ? Promise.resolve([]) : db.select().from(diaryEntries).where(eq(diaryEntries.userId, userId)),
-    shouldReadVectorIds
-      ? db.select({ documentId: personalVectors.documentId }).from(personalVectors)
-        .where(and(eq(personalVectors.userId, userId), like(personalVectors.documentId, '日记原文-%')))
-        .catch((): { documentId: string }[] => [])
-      : Promise.resolve([]),
   ])
   const unique = new Map<string, { content: string; source: Omit<Evidence, 'quote'>; at: Date }>()
   const add = (content: string, source: Omit<Evidence, 'quote'>, at: Date) => {
@@ -51,16 +57,13 @@ export async function recallDiary(db: Db, userId: string, message: string, opts:
   const recent = hasTopic ? scoped : [...scoped].sort((a, b) =>
     (b[1].source.date ?? '').localeCompare(a[1].source.date ?? ''),
   ).slice(0, 5)
-  const indexedSources = new Set(vectorRows.map(({ documentId }) => /^日记原文-([a-f\d]{64})-\d+$/u.exec(documentId)?.[1]).filter(Boolean))
   const docs = recent.flatMap(([key, entry]): MemoryDoc[] => {
     const title = [entry.source.date, entry.source.label].filter(Boolean).join(' · ') || '未署日期的日记'
     const content = entry.content.trim()
     const entryText = [title, content, [entry.source.date, content].filter(Boolean).join(' '), entry.at.toISOString().slice(0, 10)].join('\n')
-    const cached = indexedSources.has(key)
     // With embeddings enabled, retain non-lexical candidates so a semantic-only
-    // query can still reach the local embedding search. Keyword-only mode can
-    // safely prune them because it has no other recall path.
-    if (hasTopic && !couldMatch(entryText) && !cached && !embeddingsEnabled) return []
+    // query can still reach the local embedding search.
+    if (hasTopic && !couldMatch(entryText) && process.env.BECOMING_ME_EMBEDDINGS === '0') return []
     const result: MemoryDoc[] = []
     // Offset-based slices retain byte-for-byte source text, including line breaks.
     for (let start = 0; start < entry.content.length; start += 900) {
@@ -68,21 +71,20 @@ export async function recallDiary(db: Db, userId: string, message: string, opts:
       if (quote) {
         const doc: MemoryDoc = { id: `日记原文-${key}-${start}`, kind: 'diary-text', sourceId: key, title,
           text: quote, at: entry.at.toISOString(), evidence: [{ ...entry.source, quote }] }
-        if (hasTopic) {
-          if (!couldMatch([doc.title, doc.text, entry.source.date, quote, doc.at.slice(0, 10)].filter(Boolean).join('\n')) && !cached && !embeddingsEnabled) continue
-        }
+        if (hasTopic && !couldMatch([doc.title, doc.text, entry.source.date, quote, doc.at.slice(0, 10)].filter(Boolean).join('\n')) && process.env.BECOMING_ME_EMBEDDINGS === '0') continue
         result.push(doc)
       }
     }
     return result
   })
-  const hits = docs.length && hasTopic
-    ? (await searchMemory(db, userId, docs, specific, opts.signal, 'diary')).hits
-    : []
+  const search = docs.length && hasTopic
+    ? await searchMemory(db, userId, docs, specific, opts.signal, 'diary')
+    : undefined
+  const hits = search?.hits ?? []
   // A broad request is a bounded preview, not a claim to have read every entry.
   const fallback = !hasTopic ? [...docs].sort((a, b) => (b.evidence[0].date ?? '').localeCompare(a.evidence[0].date ?? '')) : []
   const found = [...new Map([...hits, ...fallback].reverse().map(d => [d.sourceId, d])).values()].reverse().slice(0, 5)
-  return { hits: found, dateFilters: dates, available: unique.size, scanned: scoped.length, hasTopic }
+  return { hits: found, dateFilters: dates, available: unique.size, scanned: scoped.length, hasTopic, semanticCoverage: search?.semanticCoverage }
 }
 
 export function isPersonalDream(message: string) {

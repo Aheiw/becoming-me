@@ -294,7 +294,7 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
     {mode === 'dream' && activeDream && <div className={styles.banner}><span>仅在这段讨论中带入梦境：{activeDream.title}</span><button type="button" onClick={async () => { if (await work(() => api('/focus', body({ dreamId: null })))) setModeChoice(undefined) }}>结束梦境讨论</button></div>}
     {error && <p role="alert" className={styles.error}>{error} {!loaded && <button type="button" onClick={() => void load()}>重试</button>}</p>}
     {!messages.length && <Empty>{loaded ? '可以从最近一件值得记的事，或你一直想弄懂的选择聊起。' : '正在读取长期对话…'}</Empty>}
-    <div className={styles.conversation}>
+    <div className={styles.conversation} role="region" aria-label="长期对话消息" tabIndex={0}>
       {messages.filter(m => m.content).map(m => {
         const feedback = turnFeedback[m.id]
         return <article className={m.role === 'user' ? styles.userMessage : styles.assistantMessage} key={m.id}>

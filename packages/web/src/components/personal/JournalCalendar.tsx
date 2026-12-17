@@ -104,7 +104,7 @@ export default function JournalCalendar({ version, openEntry }: { version: numbe
         })}
       </div>)}
     </div>
-    <div className={styles.journalLegend} aria-label="字数颜色图例"><small>正文越长，颜色越深</small>{levels.map((label, i) => <span key={label} title={label} className={styles.journalSwatch} data-level={i} aria-label={label} />)}</div>
+    <div className={styles.journalLegend} role="group" aria-label="字数颜色图例"><small>正文越长，颜色越深</small>{levels.map((label, i) => <span key={label} title={label} className={styles.journalSwatch} data-level={i} role="img" aria-label={label} />)}</div>
     {ready && selected && <div className={styles.segment}>
       <h3>{selected} · {picked ? `${picked.entries.length} 篇，${number(picked.characters)} 字` : '没有日记'}</h3>
       {picked && <div className={styles.list}>{picked.entries.map((entry, i) => <button key={`${entry.batchId}:${entry.index}`} type="button" onClick={() => openEntry(entry.batchId, entry.index)}>

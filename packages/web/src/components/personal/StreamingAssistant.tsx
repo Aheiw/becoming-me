@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react'
-import SimpleMarkdown from '../SimpleMarkdown.js'
+import { StreamingMarkdown } from '../SimpleMarkdown.js'
 import { createStreamBatcher, type StreamBatcher } from './streamBatcher.js'
+import { appendStreamingMarkdown, resetStreamingMarkdown, type StreamingMarkdownState } from './streamingMarkdown.js'
 import styles from './Personal.module.css'
 
 export type StreamingAssistantHandle = {
@@ -13,22 +14,37 @@ const StreamingAssistant = forwardRef<StreamingAssistantHandle, {
   hidden: boolean
   bottom: RefObject<HTMLDivElement | null>
 }>(function StreamingAssistant({ dream, hidden, bottom }, ref) {
-  const [content, setContent] = useState('')
+  const [markdown, setMarkdown] = useState<StreamingMarkdownState>({ blocks: [], pending: '' })
+  const markdownRef = useRef(markdown)
+  const sourceRef = useRef('')
+  const acceptSnapshot = useRef<(text: string) => void>(() => undefined)
+  acceptSnapshot.current = text => {
+    if (text.startsWith(sourceRef.current)) {
+      markdownRef.current = appendStreamingMarkdown(markdownRef.current, text.slice(sourceRef.current.length))
+    } else {
+      markdownRef.current = resetStreamingMarkdown(text)
+    }
+    sourceRef.current = text
+    setMarkdown(markdownRef.current)
+  }
+
   const batcher = useRef<StreamBatcher | null>(null)
-  if (!batcher.current) batcher.current = createStreamBatcher(setContent)
+  if (!batcher.current) batcher.current = createStreamBatcher(value => acceptSnapshot.current(value))
   useImperativeHandle(ref, () => ({
     append: part => batcher.current?.append(part),
     replace: text => batcher.current?.replace(text),
   }), [])
   useEffect(() => () => batcher.current?.dispose(), [])
   useEffect(() => {
-    if (!hidden) bottom.current?.scrollIntoView({ block: 'nearest' })
-  }, [content, bottom, hidden])
+    if (!hidden && (markdown.pending || markdown.blocks.length > 0)) {
+      bottom.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [markdown, bottom, hidden])
 
-  if (!content) return null
+  if (markdown.blocks.length === 0 && !markdown.pending) return null
   return <article className={styles.assistantMessage} aria-label="AI 正在回复" aria-live="polite">
     <small>AI 分析搭档{dream && ' · 梦境讨论'}</small>
-    <SimpleMarkdown>{content}</SimpleMarkdown>
+    <StreamingMarkdown blocks={markdown.blocks} pending={markdown.pending} />
   </article>
 })
 

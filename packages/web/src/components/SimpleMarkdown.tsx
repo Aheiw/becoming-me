@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, memo, type ReactNode } from 'react'
 import styles from './SimpleMarkdown.module.css'
 
 function inlineFormat(text: string, cite?: (id: string) => ReactNode): ReactNode[] {
@@ -12,7 +12,7 @@ function inlineFormat(text: string, cite?: (id: string) => ReactNode): ReactNode
   )
 }
 
-export default function SimpleMarkdown({ children, cite }: { children: string; cite?: (id: string) => ReactNode }) {
+function markdownNodes(children: string, cite?: (id: string) => ReactNode): ReactNode[] {
   const format = (text: string) => inlineFormat(text, cite)
   const lines = children.split('\n')
   const nodes: ReactNode[] = []
@@ -69,5 +69,20 @@ export default function SimpleMarkdown({ children, cite }: { children: string; c
     }
   }
 
-  return <div className={styles.root}>{nodes}</div>
+  return nodes
+}
+
+const MarkdownContent = memo(function MarkdownContent({ text }: { text: string }) {
+  return <>{markdownNodes(text)}</>
+})
+
+export function StreamingMarkdown({ blocks, pending }: { blocks: string[]; pending: string }) {
+  return <div className={styles.root}>
+    {blocks.map((text, index) => <MarkdownContent key={index} text={text} />)}
+    {pending && <MarkdownContent key="pending" text={pending} />}
+  </div>
+}
+
+export default function SimpleMarkdown({ children, cite }: { children: string; cite?: (id: string) => ReactNode }) {
+  return <div className={styles.root}>{markdownNodes(children, cite)}</div>
 }

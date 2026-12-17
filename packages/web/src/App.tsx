@@ -72,10 +72,12 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(() => local && maintenanceNotice() ? 'settings' : 'overview')
   const [archiveOpen, setArchiveOpen] = useState(false)
   const archiveRef = useRef<HTMLDivElement>(null)
+  const archiveTriggerRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!archiveOpen) return
+    archiveRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
     const onPointer = (e: MouseEvent) => { if (!archiveRef.current?.contains(e.target as Node)) setArchiveOpen(false) }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setArchiveOpen(false); return } if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const items = Array.from(archiveRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []); if (!items.length) return; e.preventDefault(); const idx = items.indexOf(document.activeElement as HTMLButtonElement); items[e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length]?.focus() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setArchiveOpen(false); archiveTriggerRef.current?.focus(); return } if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const items = Array.from(archiveRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []); if (!items.length) return; e.preventDefault(); const idx = items.indexOf(document.activeElement as HTMLButtonElement); items[e.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length]?.focus() }
     window.addEventListener('mousedown', onPointer)
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('mousedown', onPointer); window.removeEventListener('keydown', onKey) }
@@ -201,7 +203,7 @@ export default function App() {
               const archives = tabs.filter(t => t.group === 'archive')
               const activeArchive = view === 'personal' ? archives.find(t => t.id === tab) : undefined
               return <div ref={archiveRef} className={styles.navGroup}>
-                <button type="button" className={styles.navBtn} aria-expanded={archiveOpen} aria-haspopup="menu" aria-current={activeArchive ? 'true' : undefined} onClick={() => setArchiveOpen(v => !v)}>{activeArchive ? `资料档案 · ${activeArchive.title}` : '资料档案'} ▾</button>
+                <button ref={archiveTriggerRef} type="button" className={styles.navBtn} aria-expanded={archiveOpen} aria-haspopup="menu" aria-current={activeArchive ? 'true' : undefined} onClick={() => setArchiveOpen(v => !v)}>{activeArchive ? `资料档案 · ${activeArchive.title}` : '资料档案'} ▾</button>
                 {archiveOpen && <div className={styles.navDropdown} role="menu">
                   {archives.map(({ id, title, hint }) => <button type="button" role="menuitem" key={id} className={`${styles.navBtn} ${styles.navMenuItem}`} aria-current={view === 'personal' && tab === id ? 'page' : undefined} onClick={() => { setArchiveOpen(false); openPersonal(id) }}><span className={styles.navMenuHead}><span>{title}</span>{typeof counts[id] === 'number' && (counts[id] ?? 0) > 0 && <span className={styles.navCount}>{counts[id]}</span>}</span><small className={styles.navMenuHint}>{hint}</small></button>)}
                 </div>}

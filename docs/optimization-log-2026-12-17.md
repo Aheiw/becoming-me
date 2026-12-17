@@ -136,3 +136,12 @@
 - `diaryRecall.test.ts`、`search.test.ts`、`reading.test.ts`、`chatRecall.test.ts`：16 项通过；生产构建通过；个人工作区和手机访问两项合成 smoke 通过；`git diff --check` 通过。
 - Web TypeScript 检查通过。Server 严格检查现在不再报告批量百科归并处缺少 `reason`，但仍有 5 项既有诊断，集中在测试夹具隐式 `any`、测试导入跨 `rootDir` 和实验 fixture 缺字段。MCP 严格检查另有 2 项既有 `ExportFiles`/`ExportResult` 键类型不匹配；打包构建本身通过。后续应为这些包增加可运行的 source-only 类型检查并逐项修复，不把“构建通过”误称为完整类型检查通过。
 - 未调用真实模型 API，未读取真实日记或个人数据库；未重启运行中的服务，也未推送。
+
+## 2026-12-17 — 修复 MCP 上下文资源读取并纳入构建类型检查
+
+### 改动与验证
+
+- MCP 把 `exportToMarkdown()` 的 `ExportResult` 当成 `ExportFiles` 直接按键读取；实际文件在 `.files` 属性中，导致资源和 `get_context` 工具会取到 `undefined`，已改为读取返回对象中的文件映射。
+- MCP 构建新增 `tsc --noEmit` 前置检查，避免再把服务端打包成功误当作 MCP 源码类型正确。
+- `@becoming-me/mcp` 的严格 TypeScript 检查与构建均通过，`git diff --check` 通过。未查询真实用户资料库；没有单独启动 MCP 服务做数据库集成测试。
+- 此修复为正确性修复，无性能提升主张；未推送。

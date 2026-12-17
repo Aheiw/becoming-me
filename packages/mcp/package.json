@@ -6,7 +6,7 @@
     "becoming-me-mcp": "dist/index.js"
   },
   "scripts": {
-    "build": "tsup src/index.ts --format esm",
+    "build": "tsc --noEmit -p tsconfig.json && tsup src/index.ts --format esm",
     "dev": "tsx src/index.ts"
   },
   "dependencies": {

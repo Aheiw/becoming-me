@@ -74,8 +74,8 @@ for (const [slug, meta] of Object.entries(RESOURCE_MAP) as [ResourceSlug, typeof
     `context://${slug}`,
     { description: meta.description, mimeType: 'text/markdown' },
     async () => {
-      const files = await exportToMarkdown(db, DEFAULT_USER_ID)
-      const content = files[meta.key]
+      const exported = await exportToMarkdown(db, DEFAULT_USER_ID)
+      const content = exported.files[meta.key]
       return {
         contents: [{
           uri: `context://${slug}`,
@@ -99,14 +99,14 @@ server.tool(
     ])).optional().describe('Layers to include. Defaults to CORE set: life-chapters, values, character.'),
   },
   async ({ layers }) => {
-    const files = await exportToMarkdown(db, DEFAULT_USER_ID)
+    const exported = await exportToMarkdown(db, DEFAULT_USER_ID)
     const requested = (layers ?? CORE_LAYERS) as ResourceSlug[]
 
     const parts: string[] = []
     for (const slug of requested) {
       const meta = RESOURCE_MAP[slug]
       if (!meta) continue
-      const content = files[meta.key]
+      const content = exported.files[meta.key]
       if (content) parts.push(content)
     }
 

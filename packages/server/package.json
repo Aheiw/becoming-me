@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "type": "module",
   "scripts": {
-    "build": "tsup src/index.ts --format esm",
+    "build": "tsc --noEmit -p tsconfig.check.json && tsup src/index.ts --format esm",
     "dev": "tsx watch src/index.ts",
     "dev:stable": "tsx src/index.ts",
     "test": "vitest run",

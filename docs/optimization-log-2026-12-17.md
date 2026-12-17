@@ -145,3 +145,12 @@
 - MCP 构建新增 `tsc --noEmit` 前置检查，避免再把服务端打包成功误当作 MCP 源码类型正确。
 - `@becoming-me/mcp` 的严格 TypeScript 检查与构建均通过，`git diff --check` 通过。未查询真实用户资料库；没有单独启动 MCP 服务做数据库集成测试。
 - 此修复为正确性修复，无性能提升主张；未推送。
+
+## 2026-12-17 — 将 Server 源码类型检查纳入构建
+
+### 改动与验证
+
+- Server 原 `tsconfig` 会把 Vitest 测试也包含进生产包检查：这导致测试夹具隐式 `any`、从 Web 测试工具跨 `rootDir` 导入等测试侧诊断掩盖生产源码状态。新增 `tsconfig.check.json`，仅检查严格模式下的服务端源码，并在 Server build 前运行。
+- 当前 Server 源码类型检查通过；连同前一阶段的 MCP 类型检查，`pnpm build` 现同时经过 Server、MCP、Web 的 TypeScript 检查和生产打包。
+- 全构建、个人工作区 smoke、手机访问 smoke、`git diff --check` 均通过。构建输出的前端入口维持 376.86 kB（gzip 115.63 kB）；本次没有包体或运行时性能变化。
+- 测试文件仍由 Vitest 执行而非此生产源码检查；全量服务端 Vitest 仍受本机隔离 PostgreSQL 未启动影响，未在本轮运行。仅用合成 smoke，不访问真实资料或 API。

@@ -29,7 +29,7 @@ it('keeps the highest-ranked excerpt per source while retaining stable ties', as
   vi.stubEnv('BECOMING_ME_EMBEDDINGS', '0')
   const makeDoc = (id: string, sourceId: string, quote: string): MemoryDoc => ({
     id, kind: 'diary-text', sourceId, title: '合成日记', text: quote, at: '2025-01-01T00:00:00.000Z',
-    evidence: [{ kind: 'diary', id: 'synthetic-batch', quote }],
+    evidence: [{ kind: 'diary', id: 'synthetic-batch', quote, date: '2025-01-01' }],
   })
   const result = await searchMemory({} as Db, 'synthetic-user', [
     makeDoc('first-weak', 'source-a', '青绿普通记录'),

@@ -318,7 +318,7 @@ export default function LongChat({ allowDiary, setAllowDiary, hidden, data, work
           {m.dreamDraft && <ChatDreamCard replyId={m.id} original={originals.get(m.dreamDraft.userId) ?? ''} work={work} />}
         </article>
       })}
-      {liveTurn && <StreamingAssistant ref={attachStreaming} turnId={liveTurn.id} dream={liveTurn.dream} hidden={hidden} bottom={bottom} />}
+      {liveTurn && <StreamingAssistant ref={attachStreaming} dream={liveTurn.dream} hidden={hidden} bottom={bottom} />}
       <div ref={bottom} />
     </div>
     <form onSubmit={send} className={styles.composer}>

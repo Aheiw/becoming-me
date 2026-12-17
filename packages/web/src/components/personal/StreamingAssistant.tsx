@@ -9,11 +9,10 @@ export type StreamingAssistantHandle = {
 }
 
 const StreamingAssistant = forwardRef<StreamingAssistantHandle, {
-  turnId: string
   dream: boolean
   hidden: boolean
   bottom: RefObject<HTMLDivElement | null>
-}>(function StreamingAssistant({ turnId, dream, hidden, bottom }, ref) {
+}>(function StreamingAssistant({ dream, hidden, bottom }, ref) {
   const [content, setContent] = useState('')
   const batcher = useRef<StreamBatcher | null>(null)
   if (!batcher.current) batcher.current = createStreamBatcher(setContent)

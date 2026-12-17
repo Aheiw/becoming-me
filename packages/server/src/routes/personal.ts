@@ -86,7 +86,8 @@ function updateEvent(state: PersonalState, input: z.infer<typeof eventInput>, id
   }
   return result
 }
-function attachEvidence(state: PersonalState, input: z.infer<typeof articleInput>, refs: Evidence[]): Article {
+type ArticleEvidenceInput = Pick<z.infer<typeof articleInput>, 'title' | 'category' | 'chapter' | 'fact' | 'limits' | 'eventIds'>
+function attachEvidence(state: PersonalState, input: ArticleEvidenceInput, refs: Evidence[]): Article {
   const eventIds = [...new Set(input.eventIds)]
   return { title: input.title, category: input.category, chapter: input.chapter, fact: input.fact, limits: input.limits, eventIds,
     evidence: eventIds.reduce((all, id) => combineEvidence(all, requireEvent(state, id).evidence), refs) }

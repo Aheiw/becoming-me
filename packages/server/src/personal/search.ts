@@ -8,6 +8,8 @@ import type { Evidence, PersonalState } from './types.js'
 export const EMBEDDING_MODEL = 'bge-m3:latest'
 const OLLAMA = 'http://127.0.0.1:11434'
 export type MemoryDoc = { id: string; kind: 'event' | 'article' | 'context' | 'analysis' | 'diary-text' | 'chat-text'; sourceId: string; title: string; text: string; at: string; evidence: Evidence[]; relatedEventIds?: string[]; articleCategory?: string; articleChapter?: import('./articleTopics.js').ArticleChapterId; limits?: string }
+type SemanticCoverage = { indexed: number; total: number; complete: boolean }
+type MemorySearchResult = { mode: 'keyword' | 'hybrid'; hits: MemoryDoc[]; semanticCoverage?: SemanticCoverage }
 
 export async function localEmbeddings(input: string[], signal: AbortSignal) {
   const response = await fetch(`${OLLAMA}/api/embed`, {
@@ -96,7 +98,10 @@ export async function searchMemory(db: Db, userId: string, docs: MemoryDoc[], qu
       seen.add(doc.sourceId); return true
     }).slice(0, 7)
   }
-  const fallback = () => ({ mode: 'keyword' as const, hits: select(prepared.filter(x => x.lexical >= minLexical).sort((a, b) => b.lexical - a.lexical).map(x => x.doc)) })
+  const fallback = (): MemorySearchResult => ({
+    mode: 'keyword',
+    hits: select(prepared.filter(x => x.lexical >= minLexical).sort((a, b) => b.lexical - a.lexical).map(x => x.doc)),
+  })
   if (!prepared.length || process.env.BECOMING_ME_EMBEDDINGS === '0') return fallback()
   try {
     const limit = AbortSignal.timeout(12_000)
@@ -128,7 +133,7 @@ export async function searchMemory(db: Db, userId: string, docs: MemoryDoc[], qu
       return semantic >= (scope === 'memory' ? 0.44 : 0.46) || p.lexical >= minLexical ? [{ doc: p.doc, score: 0.8 * Math.max(semantic, 0) + 0.55 * p.lexical }] : []
     }).sort((a, b) => b.score - a.score).map(p => p.doc)
     return {
-      mode: 'hybrid' as const,
+      mode: 'hybrid',
       hits: select(hits),
       semanticCoverage: { indexed: indexedCount, total: items.length, complete: indexedCount === items.length },
     }

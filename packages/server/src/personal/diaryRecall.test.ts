@@ -81,7 +81,7 @@ it('only materializes topical candidates with lexical evidence when no vector is
   ]
   const db = {
     select: () => ({
-      from: table => ({
+      from: (table: unknown) => ({
         where: () => table === interviewDiaryBatches
           ? { orderBy: async () => [{ id: 'synthetic-batch', entries, createdAt }] }
           : Promise.resolve([]),
@@ -108,7 +108,7 @@ it('builds only the five most recent source excerpts for broad preview requests'
   }))
   const db = {
     select: () => ({
-      from: table => ({
+      from: (table: unknown) => ({
         where: () => table === interviewDiaryBatches
           ? { orderBy: async () => [{ id: 'synthetic-batch', entries, createdAt: new Date() }] }
           : Promise.resolve([]),

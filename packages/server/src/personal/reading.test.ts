@@ -26,8 +26,8 @@ it('weaves contexts, articles, turning points, topics, dateRange, and experiment
     a3: [{ id: 'tp2', date: '2025-11', before: '不好意思提退出', after: '签约前先写清退出方式', why: '复盘后改变', eventId: 'e2' }],
   }
   const experiments = [
-    { id: 'exp1', title: '试着提前谈清边界', hypothesis: '提前谈清更安心', action: '下次合作先写备忘', status: 'active' as const, articleId: 'a1', createdAt: '2025-03-01', updatedAt: '2025-03-01' },
-    { id: 'exp2', title: '无关实验', hypothesis: 'h', action: 'a', status: 'active' as const, articleId: 'a2', createdAt: '2025-03-01', updatedAt: '2025-03-01' },
+    { id: 'exp1', title: '试着提前谈清边界', hypothesis: '提前谈清更安心', action: '下次合作先写备忘', reviewDate: '', status: 'active' as const, outcome: '', reflection: '', articleId: 'a1', createdAt: '2025-03-01', updatedAt: '2025-03-01' },
+    { id: 'exp2', title: '无关实验', hypothesis: 'h', action: 'a', reviewDate: '', status: 'active' as const, outcome: '', reflection: '', articleId: 'a2', createdAt: '2025-03-01', updatedAt: '2025-03-01' },
   ]
 
   const w = chapterWeave(events, contexts, articles, turningPoints, experiments)

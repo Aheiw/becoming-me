@@ -1,5 +1,6 @@
 import type { Db } from '../types.js'
 import { searchMemory, type MemoryDoc } from './search.js'
+import { safeTextSlice } from './text.js'
 
 const chunkSize = 540
 const overlap = 80
@@ -16,7 +17,7 @@ export async function recallChat(db: Db, userId: string, history: ChatLine[], qu
     const date = dateFormat.format(row.createdAt)
     if (datePrefix && !date.startsWith(datePrefix)) continue
     for (let offset = 0; offset < row.content.length; offset += chunkSize - overlap) {
-      const quote = row.content.slice(offset, offset + chunkSize).trim()
+      const quote = safeTextSlice(row.content, offset, offset + chunkSize).trim()
       if (quote) docs.push({ id: `对话原文-${row.id}:${offset}`, kind: 'chat-text', sourceId: row.id, title: '长期对话', text: quote,
         at: row.createdAt.toISOString(), evidence: [{ kind: 'chat', id: row.id, quote, date }] })
       if (offset + chunkSize >= row.content.length) break

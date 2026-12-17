@@ -4,6 +4,7 @@ import type { Db } from '../types.js'
 import type { Evidence } from './types.js'
 import { hash } from './store.js'
 import { keywordCandidateMatcher, searchMemory, type MemoryDoc } from './search.js'
+import { safeTextSlice } from './text.js'
 
 export function diaryIntent(message: string, selected: boolean) {
   const mentioned = /日记|手记|日志|diar(?:y|ies)/i.test(message)
@@ -67,7 +68,7 @@ export async function recallDiary(db: Db, userId: string, message: string, opts:
     const result: MemoryDoc[] = []
     // Offset-based slices retain byte-for-byte source text, including line breaks.
     for (let start = 0; start < entry.content.length; start += 900) {
-      const quote = entry.content.slice(start, start + 1150).trim()
+      const quote = safeTextSlice(entry.content, start, start + 1150).trim()
       if (quote) {
         const doc: MemoryDoc = { id: `日记原文-${key}-${start}`, kind: 'diary-text', sourceId: key, title,
           text: quote, at: entry.at.toISOString(), evidence: [{ ...entry.source, quote }] }

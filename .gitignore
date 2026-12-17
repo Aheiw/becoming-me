@@ -37,7 +37,10 @@ gcp-tts-key.json
 # Existing local-only material and deployment settings
 /.agents/
 /.claude/
-/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/quality.yml
 /docs/
 /output_example/
 /README.ja.md

@@ -185,6 +185,7 @@
 - 加固服务端 feature-test 数据库夹具：执行迁移或 `TRUNCATE` 前，必须使用 PostgreSQL URL、库名清楚包含 `_test` / `-test`，并显式设置 `BECOMING_ME_ALLOW_TEST_DB_RESET=1`；更新测试设计文档说明其会清空测试库。4 项纯函数测试验证默认库也需要显式授权、生产风格库名会被拒绝、合成测试库目标可通过、无效 URL 错误不回显连接字符串。
 - Server 源码/测试 TypeScript 检查、Server 打包通过。没有连接或改写任何数据库；真实 PostgreSQL feature tests 仍未运行。
 - 日历导航、聊天恢复、流式批处理、Markdown 切块和测试库安全共 16 项无数据库单元测试通过；使用纯合成资料和假模型的个人工作区端到端 smoke 通过。
+- 增加跨平台 `test:safe` 聚合入口和根目录 `TESTING.md`，明确区分无数据库回归测试与会 `TRUNCATE` 的 feature tests。新增 GitHub Actions workflow，仅运行安全单测、全包构建和测试源码类型检查；利用精确 `.gitignore` 例外只纳入该 workflow，不公开或变更原有被忽略的 GitHub 模板。workflow YAML 本地解析通过；尚未推送，因而没有 GitHub runner 实测结果。
 - 没有访问日记、用户数据库或密钥，没有调用模型 API，没有运行会清库的服务端 feature tests。性能提升没有用浏览器墙钟基准验证。
 
 ### 尚存风险与下一步

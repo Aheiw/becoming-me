@@ -1,5 +1,8 @@
-import { expect, it } from 'vitest'
-import { keywordCandidateMatcher, keywordMatcher } from './search.js'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Db } from '../types.js'
+import { keywordCandidateMatcher, keywordMatcher, searchMemory, type MemoryDoc } from './search.js'
+
+afterEach(() => vi.unstubAllEnvs())
 
 it('fast candidate filter never drops a result accepted by exact keyword scoring', () => {
   const cases = [
@@ -20,4 +23,20 @@ it('fast candidate filter never drops a result accepted by exact keyword scoring
 it('candidate filter allows safe false positives but requires enough query-token matches', () => {
   expect(keywordCandidateMatcher('project planning', 0.5)('projector setup')).toBe(true)
   expect(keywordCandidateMatcher('青绿薄荷', 0.5)('青绿项目')).toBe(false)
+})
+
+it('keeps the highest-ranked excerpt per source while retaining stable ties', async () => {
+  vi.stubEnv('BECOMING_ME_EMBEDDINGS', '0')
+  const makeDoc = (id: string, sourceId: string, quote: string): MemoryDoc => ({
+    id, kind: 'diary-text', sourceId, title: '合成日记', text: quote, at: '2025-01-01T00:00:00.000Z',
+    evidence: [{ kind: 'diary', id: 'synthetic-batch', quote }],
+  })
+  const result = await searchMemory({} as Db, 'synthetic-user', [
+    makeDoc('first-weak', 'source-a', '青绿普通记录'),
+    makeDoc('source-b', 'source-b', '青绿薄荷相关'),
+    makeDoc('first-strong', 'source-a', '青绿薄荷完整记录'),
+  ], '青绿薄荷', undefined, 'diary')
+
+  expect(result.hits.map(hit => hit.sourceId)).toEqual(['source-b', 'source-a'])
+  expect(result.hits[1].id).toBe('first-strong')
 })

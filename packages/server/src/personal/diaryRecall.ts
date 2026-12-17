@@ -61,7 +61,9 @@ export async function recallDiary(db: Db, userId: string, message: string, opts:
   const docs = recent.flatMap(([key, entry]): MemoryDoc[] => {
     const title = [entry.source.date, entry.source.label].filter(Boolean).join(' · ') || '未署日期的日记'
     const content = entry.content.trim()
-    const entryText = [title, content, [entry.source.date, content].filter(Boolean).join(' '), entry.at.toISOString().slice(0, 10)].join('\n')
+    // Each field should be scanned once: the previous combined strings repeated
+    // the full diary body and each excerpt, magnifying work on common queries.
+    const entryText = [title, content, entry.at.toISOString().slice(0, 10)].join('\n')
     // With embeddings enabled, retain non-lexical candidates so a semantic-only
     // query can still reach the local embedding search.
     if (hasTopic && !couldMatch(entryText) && process.env.BECOMING_ME_EMBEDDINGS === '0') return []
@@ -72,7 +74,7 @@ export async function recallDiary(db: Db, userId: string, message: string, opts:
       if (quote) {
         const doc: MemoryDoc = { id: `日记原文-${key}-${start}`, kind: 'diary-text', sourceId: key, title,
           text: quote, at: entry.at.toISOString(), evidence: [{ ...entry.source, quote }] }
-        if (hasTopic && !couldMatch([doc.title, doc.text, entry.source.date, quote, doc.at.slice(0, 10)].filter(Boolean).join('\n')) && process.env.BECOMING_ME_EMBEDDINGS === '0') continue
+        if (hasTopic && !couldMatch([doc.title, quote, doc.at.slice(0, 10)].filter(Boolean).join('\n')) && process.env.BECOMING_ME_EMBEDDINGS === '0') continue
         result.push(doc)
       }
     }
